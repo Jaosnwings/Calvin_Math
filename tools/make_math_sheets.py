@@ -87,8 +87,6 @@ def page_list(fig, texts):
             y -= step
             T(fig, M + 0.35, y + step * 0.28, ln, size=size)
         y -= 0.3 + extra
-        T(fig, M + 0.35, y + 0.1, "答：", size=size, color=GRAY)
-        b5.hline(fig, y + 0.07, x0=M + 0.75, x1=W - M, color="#999999", lw=0.5)
 
 
 def page_grid(fig, items, texts):
@@ -109,8 +107,6 @@ def page_grid(fig, items, texts):
             for ln in lines:
                 T(fig, x + 0.45, yy - (0.06 if b5.has_frac(ln) else 0), ln, size=size)
                 yy -= size / 72 * (2.3 if b5.has_frac(ln) else 1.5)
-        T(fig, x + colw - 1.35, ytop - rowh + 0.17, "答：", size=9, color=GRAY)
-        b5.hline(fig, ytop - rowh + 0.15, x0=x + colw - 1.05, x1=x + colw - 0.12, color="#999999", lw=0.5)
 
 
 def question_page(book, unit, code, items, sheet_no, copies):
