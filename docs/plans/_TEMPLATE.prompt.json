@@ -1,0 +1,24 @@
+{
+  "schema": "run-prompt/v1",
+  "prompt_id": "20261204-example",
+  "title": "範例：照計畫執行",
+  "created_at": "2026-12-04T10:00:00+08:00",
+  "created_by": "Claude",
+  "repo": "Jaosnwings/example",
+  "base_branch": "main",
+  "work_branch": "",
+  "plan": "docs/plans/_TEMPLATE.md",
+  "decisions": [],
+  "goal": "一句話：做完是什麼樣子",
+  "read_first": ["CLAUDE.md"],
+  "steps": [
+    {"id": "S1", "do": "要做的事", "files": ["路徑"], "done_when": "怎樣算完成"},
+    {"id": "S2", "do": "下一步", "files": [], "done_when": "怎樣算完成", "depends_on": ["S1"]}
+  ],
+  "constraints": ["只部署到開發環境", "沒被要求的不要改"],
+  "acceptance": ["可以實際檢查的驗收條件"],
+  "deliverables": ["PR（不合併，等 Jason review）"],
+  "stop_and_ask": ["要動正式環境", "要做不能復原的事", "計畫沒寫到、需要選方案"],
+  "model": {"plan": "opus", "code": "sonnet", "review": "opus"},
+  "report_to": "原 thread，附 PR、計畫、產出檔案的連結"
+}

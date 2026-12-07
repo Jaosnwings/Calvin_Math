@@ -1,0 +1,284 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "decision.schema.json",
+  "title": "待決策頁（decision-page/v1、v2）與 Jason 回覆（decision-answer/v1、v2）",
+  "description": "正本在 Jaosnwings/claude-workflow 的 decision/，各專案 docs/decision/ 是複製。page 是 Claude 填進 decision_template.html 的資料；answer 是頁面匯出、Claude 讀回來的檔。v2 回覆自己就能當 prompt 餵給 Claude。",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/page"
+    },
+    {
+      "$ref": "#/$defs/answer"
+    }
+  ],
+  "$defs": {
+    "ref": {
+      "type": "object",
+      "required": [
+        "url"
+      ],
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      }
+    },
+    "page": {
+      "type": "object",
+      "required": [
+        "schema",
+        "decision_id",
+        "title",
+        "created_at",
+        "items"
+      ],
+      "properties": {
+        "schema": {
+          "enum": [
+            "decision-page/v1",
+            "decision-page/v2"
+          ]
+        },
+        "decision_id": {
+          "type": "string",
+          "pattern": "^[0-9]{8}-[a-z0-9-]+$",
+          "description": "YYYYMMDD-簡述，例 20261202-strict-gate"
+        },
+        "title": {
+          "type": "string"
+        },
+        "created_at": {
+          "type": "string",
+          "description": "ISO 8601，含時區，例 2026-12-02T09:00:00+08:00"
+        },
+        "created_by": {
+          "type": "string",
+          "description": "哪一邊的 Claude，例 Claude（car_light_system）"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "refs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ref"
+          }
+        },
+        "return_to": {
+          "type": "string",
+          "description": "匯出的 JSON 要交回哪裡"
+        },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "title",
+              "background",
+              "suggestion",
+              "impact",
+              "options",
+              "recommended"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "D1、D2…，同一頁內不重複"
+              },
+              "title": {
+                "type": "string"
+              },
+              "background": {
+                "type": "string"
+              },
+              "suggestion": {
+                "type": "string"
+              },
+              "impact": {
+                "type": "string"
+              },
+              "urgent": {
+                "type": "boolean"
+              },
+              "irreversible": {
+                "type": "boolean",
+                "description": "做了不能復原（寫入實機、部署正式機、刪資料、對外發訊息）"
+              },
+              "refs": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/ref"
+                }
+              },
+              "options": {
+                "type": "array",
+                "minItems": 2,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "key",
+                    "label"
+                  ],
+                  "properties": {
+                    "key": {
+                      "type": "string",
+                      "pattern": "^[A-Z]$"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "impact": {
+                      "type": "string"
+                    },
+                    "action": {
+                      "type": "string",
+                      "description": "選了這個選項 Claude 會做什麼（v2，可省略）"
+                    }
+                  }
+                }
+              },
+              "recommended": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "plan": {
+          "type": "string",
+          "description": "對應的計畫 MD 路徑（v2）"
+        },
+        "source_page": {
+          "type": "string",
+          "description": "這個頁面在 repo 或專案資料夾的路徑（v2）"
+        }
+      }
+    },
+    "answer": {
+      "type": "object",
+      "required": [
+        "schema",
+        "decision_id",
+        "answered_at",
+        "items"
+      ],
+      "properties": {
+        "schema": {
+          "enum": [
+            "decision-answer/v1",
+            "decision-answer/v2"
+          ]
+        },
+        "decision_id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "answered_by": {
+          "type": "string"
+        },
+        "answered_at": {
+          "type": "string"
+        },
+        "general_note": {
+          "type": "string"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "status"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "decided",
+                  "custom",
+                  "deferred",
+                  "need_info",
+                  "unanswered"
+                ]
+              },
+              "choice": {
+                "type": "string",
+                "description": "status=decided 時是選項 key，其他狀態為空字串"
+              },
+              "choice_label": {
+                "type": "string"
+              },
+              "followed_recommendation": {
+                "type": "boolean"
+              },
+              "custom": {
+                "type": "string",
+                "description": "status=custom 時 Jason 自己寫的做法"
+              },
+              "note": {
+                "type": "string"
+              },
+              "background": {
+                "type": "string",
+                "description": "背景（v2）"
+              },
+              "suggestion": {
+                "type": "string",
+                "description": "Claude 的建議（v2）"
+              },
+              "recommended": {
+                "type": "string",
+                "description": "建議的選項 key（v2）"
+              },
+              "choice_impact": {
+                "type": "string",
+                "description": "選到的選項的影響（v2）"
+              },
+              "choice_action": {
+                "type": "string",
+                "description": "選到的選項 Claude 要做什麼（v2）"
+              },
+              "irreversible": {
+                "type": "boolean",
+                "description": "做了不能復原（v2）"
+              }
+            }
+          }
+        },
+        "instructions_for_claude": {
+          "type": "string",
+          "description": "v2：固定的處理說明，讓回覆單獨餵給 Claude 也能照做"
+        },
+        "summary": {
+          "type": "string",
+          "description": "頁面摘要（v2）"
+        },
+        "plan": {
+          "type": "string",
+          "description": "對應計畫 MD（v2）"
+        },
+        "source_page": {
+          "type": "string",
+          "description": "來源頁面路徑（v2）"
+        }
+      }
+    }
+  }
+}

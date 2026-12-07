@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>待決策事項</title>
+<!--
+  待決策頁範本 v2（decision-page/v2，也能開 v1 的資料）。正本：Jaosnwings/claude-workflow 的 decision/。
+  各專案的 docs/decision/ 是複製，不要在專案裡改範本，改正本再同步。
+  用法：複製這個檔，只改下面 <script id="decision-data"> 裡的 JSON，其他不要動。
+  格式說明見同資料夾 README.md 與 decision.schema.json。
+  不需網路、不載入外部檔案，直接用瀏覽器開即可。
+-->
+<style>
+:root{
+  --bg:#f5f6f8;--card:#fff;--ink:#1d2330;--muted:#5b6475;--line:#d9dde5;
+  --accent:#1f6feb;--accent-weak:#e8f0fe;--rec:#0f7b3f;--rec-weak:#e6f4ea;
+  --warn:#b3541e;--warn-weak:#fdf0e6;--danger:#b42318;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#12151b;--card:#1b2029;--ink:#e6e9ef;--muted:#9aa3b2;--line:#2e3542;
+  --accent:#4c8dff;--accent-weak:#1c2a44;--rec:#4cc282;--rec-weak:#16301f;
+  --warn:#f0a060;--warn-weak:#33241a;--danger:#ff6b5e;}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:15px/1.6 system-ui,-apple-system,"Segoe UI","Noto Sans TC","Microsoft JhengHei",sans-serif}
+.wrap{max-width:960px;margin:0 auto;padding:16px}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:12px 0 8px;border-bottom:1px solid var(--line)}
+h1{font-size:22px;margin:0 0 4px}
+.meta{color:var(--muted);font-size:13px}
+.meta span+span::before{content:" · "}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+.progress{flex:1;min-width:160px;height:8px;background:var(--line);border-radius:4px;overflow:hidden}
+.progress>i{display:block;height:100%;background:var(--accent);width:0}
+button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);
+  padding:6px 12px;border-radius:6px;cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button:hover{filter:brightness(.97)}
+.summary{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 16px;margin:16px 0;white-space:pre-wrap}
+.refs a{color:var(--accent)}
+.item{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin:16px 0}
+.item.done{border-left:4px solid var(--accent)}
+.item h2{font-size:18px;margin:0 0 8px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.tag{font-size:12px;padding:1px 8px;border-radius:10px;background:var(--line);color:var(--muted);font-weight:normal}
+.tag.irrev{background:var(--warn-weak);color:var(--warn)}
+.tag.urgent{background:var(--warn-weak);color:var(--danger)}
+.sec{margin:8px 0}
+.sec b{display:block;font-size:13px;color:var(--muted);margin-bottom:2px}
+.sec .txt{white-space:pre-wrap}
+.sug{background:var(--rec-weak);border-radius:6px;padding:8px 12px}
+.opts{display:grid;gap:8px;margin:12px 0}
+.opt{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:8px;padding:10px 12px;cursor:pointer}
+.opt:hover{border-color:var(--accent)}
+.opt input{margin-top:5px}
+.opt.sel{border-color:var(--accent);background:var(--accent-weak)}
+.opt .lb{font-weight:600}
+.opt .rec{color:var(--rec);font-size:12px;margin-left:6px}
+.opt .im{color:var(--muted);font-size:13px;white-space:pre-wrap}
+.opt.meta-opt .lb{font-weight:normal}
+textarea{width:100%;min-height:64px;font:inherit;color:var(--ink);background:var(--bg);
+  border:1px solid var(--line);border-radius:6px;padding:8px}
+.custom{display:none;margin-top:6px}
+.custom.show{display:block}
+label.nl{display:block;font-size:13px;color:var(--muted);margin:8px 0 2px}
+footer{color:var(--muted);font-size:12px;margin:24px 0}
+.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);
+  padding:8px 16px;border-radius:6px;display:none;z-index:9}
+.missing{outline:2px solid var(--danger)}
+@media (max-width:600px){h1{font-size:19px}.item{padding:12px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 id="title">待決策事項</h1>
+    <div class="meta" id="meta"></div>
+    <div class="bar">
+      <div class="progress"><i id="prog"></i></div>
+      <span id="count" class="meta"></span>
+      <button id="btnImport" title="載入之前匯出的 JSON 繼續改">載入已存 JSON</button>
+      <button id="btnCopy">複製 JSON</button>
+      <button id="btnExport" class="primary">匯出 JSON 給 Claude</button>
+      <input type="file" id="file" accept=".json,application/json" hidden>
+    </div>
+  </header>
+
+  <div class="summary" id="summary" hidden></div>
+  <div class="refs meta" id="refs"></div>
+  <main id="items"></main>
+
+  <div class="item">
+    <h2>整體備註</h2>
+    <textarea id="generalNote" placeholder="對整份決策的補充（可空白）"></textarea>
+    <label class="nl" for="answeredBy">決策人</label>
+    <input id="answeredBy" value="Jason" style="font:inherit;padding:6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)">
+  </div>
+  <footer>
+    填答會自動暫存在這台電腦的瀏覽器。按「匯出 JSON 給 Claude」會下載 <code id="fname"></code>，把這個檔上傳到對話（或放到頁面說明的位置），Claude 讀了才會動工。
+  </footer>
+</div>
+<div class="toast" id="toast"></div>
+
+<!-- ===== 只改這一段 ===== -->
+<script type="application/json" id="decision-data">
+{
+  "schema": "decision-page/v2",
+  "decision_id": "20261202-example",
+  "title": "範例：決策頁範本示範",
+  "created_at": "2026-12-02T09:00:00+08:00",
+  "created_by": "Claude（car_light_system）",
+  "repo": "Jaosnwings/car_light_system",
+  "plan": "docs/plans/2026-12-02_嚴格模式卡控.md",
+  "source_page": "docs/decision/pages/decision_20261202-example.html",
+  "summary": "這是範本內建的示範資料。實際使用時整段換掉。\n每一項都寫：背景、Claude 的建議、影響，再列選項讓 Jason 選。",
+  "refs": [
+    {"label": "car_light_system#184", "url": "https://github.com/Jaosnwings/car_light_system/issues/184"}
+  ],
+  "return_to": "把匯出的 JSON 上傳到這個 thread 的對話",
+  "items": [
+    {
+      "id": "D1",
+      "title": "沒刷序號時，嚴格模式要不要擋開始",
+      "background": "目前沒刷序號也能按開始，事後履歷會缺件。",
+      "suggestion": "嚴格模式擋下並送原因碼，寬鬆模式只警告。",
+      "impact": "選擋下：作業員一定要先刷碼，漏刷會停線等待；選警告：不停線但履歷可能缺件。",
+      "urgent": false,
+      "irreversible": false,
+      "refs": [],
+      "options": [
+        {"key": "A", "label": "嚴格模式擋下，寬鬆只警告", "impact": "需要改 PLC 許可接點與中控審查。", "action": "開 fix/184-strict-gate，中控審查加原因碼，PLC 端開對應子 issue"},
+        {"key": "B", "label": "一律只警告", "impact": "改動最小，履歷完整性靠現場紀律。"}
+      ],
+      "recommended": "A"
+    },
+    {
+      "id": "D2",
+      "title": "部署到 bigtime-01 的時間",
+      "background": "PR 已合併，正式機還沒更新。",
+      "suggestion": "等產線午休 12:00 再部署。",
+      "impact": "部署時中控約停 2 分鐘，站點會切 Local 照常生產。",
+      "irreversible": true,
+      "options": [
+        {"key": "A", "label": "今天 12:00 午休部署"},
+        {"key": "B", "label": "今天下班後部署"},
+        {"key": "C", "label": "先不部署"}
+      ],
+      "recommended": "A"
+    }
+  ]
+}
+</script>
+<!-- ===== 以下不要改 ===== -->
+
+<script>
+(function(){
+  "use strict";
+  var data = JSON.parse(document.getElementById("decision-data").textContent);
+  var KEY = "decision-answer:" + data.decision_id;
+  var INSTRUCTIONS = [
+    "這是 Jason 對一份待決策頁的回覆（decision-answer/v2），等同 Jason 本人在對話裡打字同意。",
+    "照每一項的 status 做：decided＝照 choice_label 做，note 有條件就照條件；custom＝照 custom 寫的做法，讀不懂就再出一頁決策頁問，不要猜；deferred＝先不動，記下來之後再問；need_info＝補資料後重出一頁（decision_id 加 -v2）；unanswered＝當成還沒決定，不動。",
+    "irreversible 為 true 的項目（寫入實機、部署正式機、刪資料、對外發訊息）即使已決定，動手前仍要確認時機與目標正確。",
+    "general_note 是對整份決策的補充，優先於各項的預設做法。",
+    "做完把結論寫回對應的 issue／PR 或計畫 MD（誰、何時、選什麼、備註），需要長期記的寫進專案記憶。"
+  ].join("\n");
+  var META_OPTS = [
+    {key:"_custom", label:"其他（自己寫）"},
+    {key:"_defer", label:"先不決定 / 之後再說"},
+    {key:"_info", label:"資訊不夠，需要 Claude 補充"}
+  ];
+  var $ = function(id){return document.getElementById(id);};
+  function el(tag, cls, text){var e=document.createElement(tag); if(cls) e.className=cls; if(text!=null) e.textContent=text; return e;}
+  function link(r){var a=el("a",null,r.label||r.url); a.href=r.url; a.target="_blank"; a.rel="noopener"; return a;}
+
+  document.title = data.title || "待決策事項";
+  $("title").textContent = data.title || "待決策事項";
+  var meta = $("meta");
+  [data.decision_id, data.repo, data.created_by, data.created_at].forEach(function(t){ if(t) meta.appendChild(el("span",null,t)); });
+  if (data.summary){ $("summary").hidden=false; $("summary").textContent=data.summary; }
+  if (data.refs && data.refs.length){ $("refs").append("參考："); data.refs.forEach(function(r,i){ if(i) $("refs").append("、"); $("refs").appendChild(link(r)); }); }
+  var fname = "decision_" + data.decision_id + "_answer.json";
+  $("fname").textContent = fname;
+  if (data.return_to) $("fname").parentNode.append(" 回傳方式：" + data.return_to + "。");
+
+  var state = {items:{}, general_note:"", answered_by:"Jason"};
+  try { var saved = localStorage.getItem(KEY); if (saved) applyAnswer(JSON.parse(saved), true); } catch(e){}
+
+  var main = $("items");
+  data.items.forEach(function(it){
+    var s = state.items[it.id] || (state.items[it.id] = {choice:"", custom:"", note:""});
+    var card = el("section","item"); card.id = "item-"+it.id;
+    var h = el("h2"); h.appendChild(el("span",null,it.id+"　"+it.title));
+    if (it.urgent) h.appendChild(el("span","tag urgent","急"));
+    if (it.irreversible) h.appendChild(el("span","tag irrev","做了不能復原"));
+    card.appendChild(h);
+    [["背景","background",""],["Claude 的建議","suggestion","sug"],["影響","impact",""]].forEach(function(f){
+      if (!it[f[1]]) return;
+      var sec = el("div","sec"); sec.appendChild(el("b",null,f[0]));
+      var t = el("div","txt "+f[2],it[f[1]]); sec.appendChild(t); card.appendChild(sec);
+    });
+    if (it.refs && it.refs.length){
+      var rs = el("div","sec refs meta"); rs.append("參考：");
+      it.refs.forEach(function(r,i){ if(i) rs.append("、"); rs.appendChild(link(r)); }); card.appendChild(rs);
+    }
+    var opts = el("div","opts");
+    var custom = el("textarea","custom"); custom.placeholder="寫下你要的做法"; custom.value=s.custom||"";
+    var all = (it.options||[]).concat(META_OPTS);
+    all.forEach(function(o){
+      var isMeta = o.key.charAt(0)==="_";
+      var lab = el("label","opt"+(isMeta?" meta-opt":""));
+      var r = el("input"); r.type="radio"; r.name="c-"+it.id; r.value=o.key; r.checked = s.choice===o.key;
+      var body = el("div");
+      var lb = el("span","lb",(isMeta?"":o.key+". ")+o.label); body.appendChild(lb);
+      if (!isMeta && it.recommended===o.key) body.appendChild(el("span","rec","★ Claude 建議"));
+      if (o.impact) body.appendChild(el("div","im",o.impact));
+      lab.appendChild(r); lab.appendChild(body); opts.appendChild(lab);
+      r.addEventListener("change", function(){ s.choice=o.key; refresh(); });
+    });
+    card.appendChild(opts); card.appendChild(custom);
+    custom.addEventListener("input", function(){ s.custom=custom.value; save(); });
+    var nl = el("label","nl","備註（可空白）"); card.appendChild(nl);
+    var note = el("textarea"); note.placeholder="補充說明、條件、要 Claude 注意的事"; note.value=s.note||"";
+    note.addEventListener("input", function(){ s.note=note.value; save(); });
+    card.appendChild(note);
+    main.appendChild(card);
+  });
+  $("generalNote").value = state.general_note||"";
+  $("answeredBy").value = state.answered_by||"Jason";
+  $("generalNote").addEventListener("input", function(){ state.general_note=this.value; save(); });
+  $("answeredBy").addEventListener("input", function(){ state.answered_by=this.value; save(); });
+
+  function refresh(){
+    var done=0;
+    data.items.forEach(function(it){
+      var s=state.items[it.id], card=$("item-"+it.id);
+      card.querySelectorAll(".opt").forEach(function(l){ l.classList.toggle("sel", l.querySelector("input").checked); });
+      card.querySelector("textarea.custom").classList.toggle("show", s.choice==="_custom");
+      card.classList.toggle("done", !!s.choice); card.classList.remove("missing");
+      if (s.choice) done++;
+    });
+    $("count").textContent = "已選 "+done+" / "+data.items.length;
+    $("prog").style.width = (data.items.length? done*100/data.items.length:0)+"%";
+    save();
+  }
+  function save(){ try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} }
+
+  function applyAnswer(a, fromStorage){
+    if (!a) return;
+    if (!fromStorage && a.decision_id && a.decision_id!==data.decision_id){
+      if (!confirm("這份 JSON 的編號是 "+a.decision_id+"，和本頁 "+data.decision_id+" 不同，仍要載入？")) return;
+    }
+    var list = Array.isArray(a.items)? a.items : Object.keys(a.items||{}).map(function(k){ var v=a.items[k]; v.id=k; return v; });
+    var back = {custom:"_custom", deferred:"_defer", need_info:"_info"};
+    list.forEach(function(x){
+      var c = x.choice || back[x.status] || "";
+      state.items[x.id] = {choice:c, custom:x.custom||"", note:x.note||""};
+    });
+    state.general_note = a.general_note||"";
+    state.answered_by = a.answered_by||"Jason";
+  }
+
+  function tzIso(d){
+    var off=-d.getTimezoneOffset(), sign=off>=0?"+":"-", p=function(n){return String(Math.floor(Math.abs(n))).padStart(2,"0");};
+    return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+"T"+p(d.getHours())+":"+p(d.getMinutes())+":"+p(d.getSeconds())+sign+p(off/60)+":"+p(off%60);
+  }
+  function buildAnswer(){
+    var page = "";
+    try { page = decodeURIComponent((location.pathname||"").split("/").pop()); } catch(e){}
+    return {
+      schema:"decision-answer/v2",
+      instructions_for_claude:INSTRUCTIONS,
+      decision_id:data.decision_id,
+      title:data.title,
+      summary:data.summary||"",
+      repo:data.repo||"",
+      plan:data.plan||"",
+      source_page:data.source_page||page,
+      answered_by:state.answered_by||"Jason",
+      answered_at:tzIso(new Date()),
+      general_note:state.general_note||"",
+      items:data.items.map(function(it){
+        var s=state.items[it.id]||{}, c=s.choice||"";
+        var opt=(it.options||[]).filter(function(o){return o.key===c;})[0];
+        var status = !c ? "unanswered" : c==="_defer" ? "deferred" : c==="_info" ? "need_info" : c==="_custom" ? "custom" : "decided";
+        return {
+          id:it.id, title:it.title, status:status,
+          background: it.background||"",
+          suggestion: it.suggestion||"",
+          recommended: it.recommended||"",
+          irreversible: !!it.irreversible,
+          choice: (status==="decided")? c : "",
+          choice_label: opt? opt.label : (status==="custom"? "其他（自己寫）" : ""),
+          choice_impact: opt? (opt.impact||"") : "",
+          choice_action: opt? (opt.action||"") : "",
+          followed_recommendation: status==="decided" && c===it.recommended,
+          custom: status==="custom"? (s.custom||"") : "",
+          note: s.note||""
+        };
+      })
+    };
+  }
+  function checkMissing(){
+    var miss=data.items.filter(function(it){ return !(state.items[it.id]||{}).choice; });
+    miss.forEach(function(it){ $("item-"+it.id).classList.add("missing"); });
+    if (miss.length) return confirm("還有 "+miss.length+" 項沒選（"+miss.map(function(i){return i.id;}).join("、")+"），會標成 unanswered。仍要匯出？");
+    return true;
+  }
+  function toast(t){ var e=$("toast"); e.textContent=t; e.style.display="block"; setTimeout(function(){e.style.display="none";},2200); }
+
+  $("btnExport").addEventListener("click", function(){
+    if (!checkMissing()) return;
+    var blob=new Blob([JSON.stringify(buildAnswer(),null,2)],{type:"application/json"});
+    var a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=fname;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){URL.revokeObjectURL(a.href);},1000);
+    toast("已下載 "+fname);
+  });
+  $("btnCopy").addEventListener("click", function(){
+    var txt=JSON.stringify(buildAnswer(),null,2);
+    (navigator.clipboard? navigator.clipboard.writeText(txt) : Promise.reject()).then(function(){toast("已複製，可直接貼給 Claude");},
+      function(){ var t=document.createElement("textarea"); t.value=txt; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); toast("已複製"); });
+  });
+  $("btnImport").addEventListener("click", function(){ $("file").click(); });
+  $("file").addEventListener("change", function(){
+    var f=this.files[0]; if(!f) return;
+    f.text().then(function(t){ applyAnswer(JSON.parse(t)); save(); location.reload(); }).catch(function(){ alert("讀不到這個 JSON"); });
+  });
+  refresh();
+})();
+</script>
+</body>
+</html>
