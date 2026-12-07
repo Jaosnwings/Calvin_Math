@@ -1,0 +1,11 @@
+{
+  "title": "範例單元（測試用）",
+  "words": [
+    {"en": "library", "pos": "n.", "zh": "圖書館", "sentence": "I borrowed two books from the ___."},
+    {"en": "hungry", "pos": "adj.", "zh": "飢餓的", "sentence": "She was ___ because she skipped breakfast."},
+    {"en": "practice", "pos": "v.", "zh": "練習", "sentence": "We ___ basketball every Saturday."},
+    {"en": "weather", "pos": "n.", "zh": "天氣", "sentence": "The ___ is sunny and warm today."},
+    {"en": "careful", "pos": "adj.", "zh": "小心的", "sentence": "Be ___ when you cross the street."},
+    {"en": "forget", "pos": "v.", "zh": "忘記", "sentence": "Don't ___ to bring your umbrella."}
+  ]
+}
