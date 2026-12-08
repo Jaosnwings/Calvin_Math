@@ -3,7 +3,8 @@
 M1–M7：3-1 代數式的化簡（P.146–147，類型 13–16、回家練習、觀念澄清）
 L1–L10：3-2 一元一次方程式的列式（P.155–156，類型 1–3、回家練習）
 S1–S14：3-1 代數式的化簡（P.49–51 基礎題、精熟題）
-R1–R2：錯題補救專練（依 Calvin 2026-12-06 的錯因設計）
+E8–E10：3-2 一元一次方程式的解法（P.159 例題 8–10，移項法則）
+R1–R3：錯題補救專練（依 Calvin 2026-12-06、12-08 的錯因設計）
 
 每個題型函式 gen(rng, i) 回傳一題（i 為本組第幾題，從 0 起，用來輪流套用不同敘述）：
   q      題目（中文 + $數學$）
@@ -875,6 +876,111 @@ def r2(rng, i):
     return [l3, l4, l8][i % 3](rng, i, total=True)
 
 
+# ================================================================ 解一元一次方程式（移項法則）P.159
+def dec(n) -> str:
+    """十分位小數：Fr(-14, 10) → 1.4（正負號由 poly 處理）。"""
+    n = Fr(n)
+    assert 10 % n.denominator == 0, n
+    s = f"{float(n):.1f}"
+    return s[:-2] if s.endswith(".0") else s
+
+
+def solve_item(eq_tex, s, v="x", intro="解下列方程式：", work=""):
+    return dict(q=f"{intro}${eq_tex}$", ans=f"${v} = {num(s)}$", work=work, check=("eq", eq_tex, v, s))
+
+
+def _tenths_eq(rng, s, neg_lead):
+    """ax + b = cx + d（係數皆為十分位小數）；neg_lead=True 時移項後 x 的係數 a−c 為負。"""
+    while True:
+        a = Fr(nz(rng, -9, 9), 10)
+        c = Fr(nz(rng, -12, 12), 10)
+        if a == c or (neg_lead and a - c >= 0):
+            continue
+        b = Fr(nz(rng, -30, 30), 10)
+        d = (a - c) * s + b
+        if d == 0 or 10 % d.denominator or abs(d) > 5:
+            continue
+        return a, b, c, d
+
+
+def e8(rng, i):
+    """P.159 例題 8：ax ± b = c、x/k ± b = c、(p/q)x ± b = c。"""
+    v = "xy"[i % 2]
+    form = i % 3
+    if form == 0:
+        a, s, b = nz(rng, -9, 9, (1, -1)), nz(rng, -9, 9), nz(rng, -15, 15)
+        return solve_item(f"{lin(a, b, v)} = {a * s + b}", s, v)
+    if form == 1:
+        k = rng.randint(2, 6)
+        s, b = k * nz(rng, -6, 8), nz(rng, -12, 12)
+        sign = "-" if rng.random() < 0.3 else ""
+        coef = -1 if sign else 1
+        return solve_item(f"{sign}\\dfrac{{{v}}}{{{k}}}{' - ' if b < 0 else ' + '}{abs(b)} = {coef * s // k + b}", s, v)
+    q = rng.choice([3, 4, 5, 6, 7])
+    p = rng.choice([n for n in range(1, q) if gcd(n, q) == 1 and n > 1] or [1])
+    p = -p if rng.random() < 0.3 else p
+    s, b = q * nz(rng, -5, 6), nz(rng, -15, 15)
+    return solve_item(f"{poly([(Fr(p, q), v), (b, '')])} = {Fr(p, q) * s + b}", s, v)
+
+
+def e9(rng, i):
+    """P.159 例題 9：兩邊都有 x（整數係數，或十分位小數係數）。"""
+    if i % 2 == 0:
+        while True:
+            a, c = nz(rng, -9, 9), nz(rng, -9, 9)
+            if a == c:
+                continue
+            s = rng.choice([nz(rng, -8, 8)] * 3 + [Fr(nz(rng, -4, 4), rng.choice([2, 3, 5]))])
+            b = nz(rng, -20, 20)
+            d = (a - c) * s + b
+            if Fr(d).denominator == 1 and d != 0:
+                return solve_item(f"{lin(a, b)} = {lin(c, d)}", s)
+    s = rng.choice([nz(rng, -6, 6), nz(rng, -6, 6), Fr(rng.choice([-1, 1]), 2)])
+    a, b, c, d = _tenths_eq(rng, Fr(s), neg_lead=rng.random() < 0.5)
+    return solve_item(f"{poly([(a, 'x'), (b, '')], dec)} = {poly([(c, 'x'), (d, '')], dec)}", s)
+
+
+def e10(rng, i):
+    """P.159 例題 10：含括號，先用分配律去括號再移項。"""
+    v = "xy"[i % 2]
+    form = i % 4
+    s = nz(rng, -9, 9)
+    if form == 0:   # a(x+b) = c(x+d)
+        while True:
+            a, c, b = rng.randint(2, 7), rng.randint(2, 7), nz(rng, -6, 6)
+            if a == c:
+                continue
+            d_num = a * (s + b) - c * s
+            if d_num % c == 0 and d_num // c != 0:
+                return solve_item(f"{a}({lin(1, b, v)}) = {c}({lin(1, d_num // c, v)})", s, v)
+    if form == 1:   # a(x+b) - c(x+d) = e
+        a, c, b, d = rng.randint(2, 6), rng.randint(2, 6), nz(rng, -6, 6), nz(rng, -6, 6)
+        if a == c:
+            return e10(rng, i)
+        e = a * (s + b) - c * (s + d)
+        return solve_item(f"{a}({lin(1, b, v)}) - {c}({lin(1, d, v)}) = {e}", s, v)
+    if form == 2:   # ay + c(y+d) = e
+        a, c, d = nz(rng, -6, 8), rng.randint(2, 6), nz(rng, -15, 15)
+        if a + c == 0:
+            return e10(rng, i)
+        return solve_item(f"{a}{v} + {c}({lin(1, d, v)}) = {a * s + c * (s + d)}", s, v)
+    # a(x - b) - (cx - d) = e
+    a, b, c, d = rng.randint(2, 6), nz(rng, -6, 6), rng.randint(2, 6), nz(rng, -9, 9)
+    if a == c:
+        return e10(rng, i)
+    e = a * (s - b) - (c * s - d)
+    return solve_item(f"{a}({lin(1, -b, v)}) - ({lin(c, -d, v)}) = {e}", s, v)
+
+
+def r3(rng, i):
+    """小數方程式，移項後 x 的係數是負數：除以負數時答案要變號（Calvin 2026-12-08 的錯）。"""
+    s = [nz(rng, -6, 6), Fr(rng.choice([-1, 1]), 2), -rng.randint(1, 6), Fr(rng.choice([-1, 1]), rng.choice([2, 5])),
+         nz(rng, -6, 6)][i % 5]
+    a, b, c, d = _tenths_eq(rng, Fr(s), neg_lead=True)
+    return solve_item(f"{poly([(a, 'x'), (b, '')], dec)} = {poly([(c, 'x'), (d, '')], dec)}", s,
+                      intro="解下列方程式，並把答案代回原式驗算：", work="移項後 $x$ 的係數是負數，兩邊同除以負數，答案要變號")
+
+
 # ---------------------------------------------------------------- 題型表
 # 代號 → 產生器。題型的小節、課本出處、名稱、常見錯因放在題型庫 題型/<單元>/<代號>.yaml。
 GEN = {
@@ -882,7 +988,8 @@ GEN = {
     "L1": l1, "L2": l2, "L3": l3, "L4": l4, "L5": l5, "L6": l6, "L7": l7, "L8": l8, "L9": l9, "L10": l10,
     "S1": s1, "S2": s2, "S3": s3, "S4": s4, "S5": s5, "S6": s6, "S7": s7, "S8": s8, "S9": s9, "S10": s10,
     "S11": s11, "S12": s12, "S13": s13, "S14": s14,
-    "R1": r1, "R2": r2,
+    "R1": r1, "R2": r2, "R3": r3,
+    "E8": e8, "E9": e9, "E10": e10,
 }
 
 
@@ -965,4 +1072,5 @@ SHEETS = {
     "P146-147": ("3-1_代數式的化簡_P146-147", ["M1", "M2", "M3", "M4", "M5", "M6", "M7"]),
     "P155-156": ("3-2_列式_P155-156", [f"L{k}" for k in range(1, 11)]),
     "P49-51": ("3-1_代數式的化簡_P49-51", [f"S{k}" for k in range(1, 15)]),
+    "P159": ("3-2_移項法則_P159", ["E8", "E9", "E10"]),
 }
