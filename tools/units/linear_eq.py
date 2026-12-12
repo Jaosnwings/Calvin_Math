@@ -4,7 +4,8 @@ M1–M7：3-1 代數式的化簡（P.146–147，類型 13–16、回家練習�
 L1–L10：3-2 一元一次方程式的列式（P.155–156，類型 1–3、回家練習）
 S1–S14：3-1 代數式的化簡（P.49–51 基礎題、精熟題）
 E8–E10：3-2 一元一次方程式的解法（P.159 例題 8–10，移項法則）
-R1–R3：錯題補救專練（依 Calvin 2026-12-06、12-08 的錯因設計）
+E11–E13：3-2 含分數的方程式、特殊型、代入與應用（P.160 類型 11–13）
+R1–R4：錯題補救專練（依 Calvin 2026-12-06、12-08、12-12 的錯因設計）
 
 每個題型函式 gen(rng, i) 回傳一題（i 為本組第幾題，從 0 起，用來輪流套用不同敘述）：
   q      題目（中文 + $數學$）
@@ -981,6 +982,171 @@ def r3(rng, i):
                       intro="解下列方程式，並把答案代回原式驗算：", work="移項後 $x$ 的係數是負數，兩邊同除以負數，答案要變號")
 
 
+# ================================================================ 含分數、特殊型方程式與應用 P.160
+def _fterm(a, b, m, first=True, sign=1):
+    """±(ax+b)/m 的 LaTeX；m == 1 時不寫分數線（整數係數一次式加括號）。"""
+    if m == 1:
+        body = lin(a, b)
+        if first:
+            return ("-" if sign < 0 else "") + (f"({body})" if sign < 0 else body)
+        return (" - " if sign < 0 else " + ") + f"({body})"
+    body = f"\\dfrac{{{lin(a, b)}}}{{{m}}}"
+    if first:
+        return ("-" if sign < 0 else "") + body
+    return (" - " if sign < 0 else " + ") + body
+
+
+def _two_dens(rng):
+    while True:
+        m, n = rng.sample([2, 3, 4, 5, 6, 7], 2)
+        if m * n // gcd(m, n) <= 30:
+            return m, n
+
+
+def _num_val(a, b, m, s):
+    return Fr(a * s + b, m)
+
+
+def e11(rng, i):
+    """P.160 類型 11：含分數的方程式，先同乘分母的最小公倍數化成整數係數。"""
+    form = i % 3
+    while True:
+        s = nz(rng, -8, 8)
+        m, n = _two_dens(rng)
+        a, c = nz(rng, -5, 7), nz(rng, -5, 7)
+        b, d = nz(rng, -12, 12), nz(rng, -12, 12)
+        L = m * n // gcd(m, n)
+        if form == 0:
+            if (a * s + b) * n % m or a * n == c * m:
+                continue
+            # (ax+b)/m = (cx+d')/n：由解反推 d'
+            rhs_num = Fr(a * s + b, m) * n
+            if rhs_num.denominator != 1:
+                continue
+            d = int(rhs_num) - c * s
+            if d == 0:
+                continue
+            return solve_item(f"{_fterm(a, b, m)} = {_fterm(c, d, n)}", s)
+        if a * n == c * m:
+            continue
+        k = _num_val(a, b, m, s) - _num_val(c, d, n, s)
+        if k == 0:
+            continue
+        if form == 1 and k.denominator != 1:
+            continue
+        if form == 2 and k.denominator == 1:
+            continue
+        if form == 2 and L % k.denominator:
+            continue
+        return solve_item(f"{_fterm(a, b, m)}{_fterm(c, d, n, first=False, sign=-1)} = {num(k)}", s)
+
+
+def r4(rng, i):
+    """去分母時「每一項」都要乘公分母，整數項、不帶分母的項也要乘（Calvin 2026-12-12 的錯）。"""
+    form = i % 5
+    while True:
+        s = nz(rng, -8, 8)
+        m, n = _two_dens(rng)
+        a, c = nz(rng, -5, 6), nz(rng, -5, 6)
+        b, d = nz(rng, -12, 12), nz(rng, -12, 12)
+        if a * n == c * m:
+            continue
+        if form in (0, 1):     # (ax+b)/m ± (cx+d)/n = k
+            sg = -1 if form == 0 else 1
+            k = _num_val(a, b, m, s) + sg * _num_val(c, d, n, s)
+            if k.denominator != 1 or k == 0 or a * n + sg * c * m == 0:
+                continue
+            tex = f"{_fterm(a, b, m)}{_fterm(c, d, n, first=False, sign=sg)} = {num(k)}"
+        elif form == 2:        # (ax+b)/m - k = (cx+d)/n
+            k = _num_val(a, b, m, s) - _num_val(c, d, n, s)
+            if k.denominator != 1 or k <= 0:
+                continue
+            tex = f"{_fterm(a, b, m)} - {num(k)} = {_fterm(c, d, n)}"
+        elif form == 3:        # px - (cx+d)/n = k（px 沒有分母）
+            p = nz(rng, -4, 5)
+            if p * n == c:
+                continue
+            k = p * s - _num_val(c, d, n, s)
+            if k.denominator != 1 or k == 0:
+                continue
+            tex = f"{lin(p, 0)}{_fterm(c, d, n, first=False, sign=-1)} = {num(k)}"
+        else:                  # (ax+b)/m = k - (cx+d)/n
+            k = _num_val(a, b, m, s) + _num_val(c, d, n, s)
+            if k.denominator != 1 or k == 0 or a * n + c * m == 0:
+                continue
+            tex = f"{_fterm(a, b, m)} = {num(k)}{_fterm(c, d, n, first=False, sign=-1)}"
+        return solve_item(tex, s, intro="解下列方程式（去分母時每一項都要乘公分母）：",
+                          work="整數項、沒有分母的項也要乘公分母")
+
+
+def e12(rng, i):
+    """P.160 類型 12：特殊型的一元一次方程式（x = 常數 + 一串分數項；多層括號）。"""
+    if i % 2 == 0:
+        r = [2, 3, 2, 3, 4][(i // 2) % 5]
+        t = 3 if r <= 3 else 2
+        p = r - 1
+        c = rng.choice([1, 2, 3, -1, -2])
+        terms = []
+        for k in range(1, t + 1):
+            den = r ** k
+            terms.append(f"\\dfrac{{{'' if p == 1 else p}x}}{{{den}}}")
+        s = c * r ** t
+        return dict(solve_item(f"x = {c} + " + " + ".join(terms), s), wide=True)
+    while True:
+        s = nz(rng, -9, 9)
+        if (i // 2) % 2 == 0:   # ax - {bx - [(x+p) - (cx+q)]} = e
+            a, b, c = rng.randint(2, 6), rng.randint(2, 6), rng.randint(2, 4)
+            p, q = nz(rng, -9, 9), nz(rng, -9, 9)
+            coef = a - b + 1 - c
+            if coef == 0:
+                continue
+            e = a * s - (b * s - ((s + p) - (c * s + q)))
+            tex = f"{a}x - \\{{{b}x - [({lin(1, p)}) - ({lin(c, q)})]\\}} = {e}"
+        else:                    # ax - {k - m[x + (x+p)]} = e
+            a, k, mm, p = rng.randint(2, 7), nz(rng, -6, 6), rng.randint(2, 4), nz(rng, -6, 6)
+            e = a * s - (k - mm * (s + (s + p)))
+            tex = f"{a}x - \\{{{k} - {mm}[x + ({lin(1, p)})]\\}} = {e}"
+        return dict(solve_item(tex, s), wide=True)
+
+
+def e13(rng, i):
+    """P.160 類型 13：代入求值與解方程式（表格題拆成單題）。"""
+    v = "x"
+    if i % 2 == 0:   # 給 x 值求代數式的值
+        if rng.random() < 0.5:
+            q = rng.choice([2, 3, 4])
+            s = Fr(nz(rng, -7, 7), q)
+            if s.denominator == 1:
+                s = Fr(1, q)
+            a = q * rng.choice([1, 2, -1, 3])
+        else:
+            s = Fr(nz(rng, -6, 6))
+            q = rng.choice([2, 3])
+            a = Fr(rng.choice([1, 2, -1]), q)
+        b = nz(rng, -9, 9)
+        expr = lin(a, b)
+        val = a * s + b
+        return dict(q=f"當 ${v} = {num(s)}$ 時，求 ${expr}$ 的值。", ans=f"${num(val)}$",
+                    work="", check=("value", expr, v, sp.Rational(s.numerator, s.denominator), val))
+    # 給代數式的值，求 x
+    if rng.random() < 0.5:
+        a, b = nz(rng, -6, 6, (1, -1)), nz(rng, -9, 9)
+        s = rng.choice([Fr(nz(rng, -8, 8)), Fr(nz(rng, -7, 7), 2)])
+        if (a * s + b).denominator != 1:
+            s = Fr(nz(rng, -8, 8))
+    else:
+        q = rng.choice([2, 3, 4, 5])
+        a = Fr(rng.choice([n for n in range(1, q + 2) if gcd(n, q) == 1]), q)
+        b = rng.choice([0, nz(rng, -6, 6)])
+        s = Fr(nz(rng, -6, 6)) * q / gcd(q, 1)
+        if rng.random() < 0.4:
+            s = Fr(rng.choice([1, 2, 3]), a.numerator)
+    val = a * s + b
+    expr = lin(a, b)
+    return dict(q=f"若 ${expr} = {num(val)}$，求 ${v}$ 的值。", ans=f"${v} = {num(s)}$", work="",
+                check=("eq", f"{expr} = {num(val)}", v, s))
+
+
 # ---------------------------------------------------------------- 題型表
 # 代號 → 產生器。題型的小節、課本出處、名稱、常見錯因放在題型庫 題型/<單元>/<代號>.yaml。
 GEN = {
@@ -990,6 +1156,7 @@ GEN = {
     "S11": s11, "S12": s12, "S13": s13, "S14": s14,
     "R1": r1, "R2": r2, "R3": r3,
     "E8": e8, "E9": e9, "E10": e10,
+    "E11": e11, "E12": e12, "E13": e13, "R4": r4,
 }
 
 
@@ -1073,4 +1240,5 @@ SHEETS = {
     "P155-156": ("3-2_列式_P155-156", [f"L{k}" for k in range(1, 11)]),
     "P49-51": ("3-1_代數式的化簡_P49-51", [f"S{k}" for k in range(1, 15)]),
     "P159": ("3-2_移項法則_P159", ["E8", "E9", "E10"]),
+    "P160": ("3-2_含分數方程式_P160", ["E11", "E12", "E13"]),
 }
