@@ -5,7 +5,7 @@ L1–L10：3-2 一元一次方程式的列式（P.155–156，類型 1–3、回
 S1–S14：3-1 代數式的化簡（P.49–51 基礎題、精熟題）
 E8–E10：3-2 一元一次方程式的解法（P.159 例題 8–10，移項法則）
 E11–E13：3-2 含分數的方程式、特殊型、代入與應用（P.160 類型 11–13）
-R1–R4：錯題補救專練（依 Calvin 2026-12-06、12-08、12-12 的錯因設計）
+R1–R6：錯題補救專練（依 Calvin 2026-12-06、12-08、12-12、12-14 的錯因設計）
 
 每個題型函式 gen(rng, i) 回傳一題（i 為本組第幾題，從 0 起，用來輪流套用不同敘述）：
   q      題目（中文 + $數學$）
@@ -1153,6 +1153,91 @@ def e13(rng, i):
 
 # ---------------------------------------------------------------- 題型表
 # 代號 → 產生器。題型的小節、課本出處、名稱、常見錯因放在題型庫 題型/<單元>/<代號>.yaml。
+def r5(rng, i):
+    """減號後面的分數：分子先加括號，乘完公分母再一項一項變號（Calvin 2026-12-14 R4、E12 的錯）。
+
+    每題都有「− (cx+d)/n」，而且分子的兩項都不是 0，變號錯了答案一定不對。
+    """
+    form = i % 4
+    while True:
+        s = nz(rng, -8, 8)
+        m, n = _two_dens(rng)
+        a, c = nz(rng, -5, 6), nz(rng, -5, 6)
+        b, d = nz(rng, -12, 12), nz(rng, -12, 12)
+        if form == 0:      # (ax+b)/m - (cx+d)/n = k
+            if a * n == c * m:
+                continue
+            k = _num_val(a, b, m, s) - _num_val(c, d, n, s)
+            if k.denominator != 1 or k == 0:
+                continue
+            tex = f"{_fterm(a, b, m)}{_fterm(c, d, n, first=False, sign=-1)} = {num(k)}"
+        elif form == 1:    # px - (cx+d)/n = k
+            p = nz(rng, -4, 5)
+            if p * n == c:
+                continue
+            k = p * s - _num_val(c, d, n, s)
+            if k.denominator != 1 or k == 0:
+                continue
+            tex = f"{lin(p, 0)}{_fterm(c, d, n, first=False, sign=-1)} = {num(k)}"
+        elif form == 2:    # k - (cx+d)/n = (ax+b)/m
+            if a * n == -c * m:
+                continue
+            k = _num_val(a, b, m, s) + _num_val(c, d, n, s)
+            if k.denominator != 1 or k == 0:
+                continue
+            tex = f"{num(k)}{_fterm(c, d, n, first=False, sign=-1)} = {_fterm(a, b, m)}"
+        else:              # (ax+b)/m - (cx+d)/n = ex + f
+            e = nz(rng, -4, 4)
+            if Fr(a, m) - Fr(c, n) == e:
+                continue
+            f = _num_val(a, b, m, s) - _num_val(c, d, n, s) - e * s
+            if f.denominator != 1 or f == 0:
+                continue
+            tex = f"{_fterm(a, b, m)}{_fterm(c, d, n, first=False, sign=-1)} = {lin(e, int(f))}"
+        return solve_item(tex, s, intro="解下列方程式（減號後面的分數，分子先加括號再變號）：",
+                          work="−(cx+d) 乘開後兩項都要變號")
+
+
+def r6(rng, i):
+    """時間差與總時間的列式：總時間用加、時間差用減，等號右邊放小時數（Calvin 2026-12-14 L7 的錯）。"""
+    who = rng.choice(NAMES)
+    ctx = (i // 2) % 3
+    diff = i % 2 == 0
+    if ctx == 0:
+        a, b = rng.choice([(12, 4), (15, 5), (12, 6), (20, 5), (10, 5), (15, 3), (12, 3), (18, 6)])
+        fast, slow = "騎車", "走路"
+        trip = f"{who}騎車到圖書館再走路回家"
+        road = "家到圖書館的路長"
+    elif ctx == 1:
+        b, a = rng.choice([(2, 3), (2, 4), (3, 6), (2, 6), (3, 4), (4, 6)])
+        a, b = max(a, b), min(a, b)
+        fast, slow = "下山", "上山"
+        trip = f"{who}沿相同的路徑上、下山"
+        road = "山路長"
+    else:
+        a, b = rng.choice([(60, 40), (60, 30), (80, 40), (90, 60), (60, 20), (80, 60)])
+        fast, slow = "回程", "去程"
+        trip = f"{who}開車從甲地到乙地再沿原路回來"
+        road = "甲、乙兩地的距離"
+    unit = "公里"
+    x = a * b // gcd(a, b) * rng.choice([1, 2])
+    if ctx == 1:   # 上山寫在前面，照課本的說法
+        speeds = f"已知{slow}時速 {b} {unit}，{fast}時速 {a} {unit}"
+    else:
+        speeds = f"已知{fast}時速 {a} {unit}，{slow}時速 {b} {unit}"
+    if diff:
+        t = Fr(x, b) - Fr(x, a)
+        if rng.random() < 0.5:
+            cond = f"{slow}比{fast}多花 {num(t)} 小時"
+        else:
+            cond = f"{fast}比{slow}少花 {num(t)} 小時"
+        q = f"{trip}，{speeds}，{cond}。若{road} $x$ {unit}，則依題意可列出方程式為何？"
+        return eq(q, f"\\dfrac{{x}}{{{b}}} - \\dfrac{{x}}{{{a}}} = {num(t)}", x)
+    t = Fr(x, a) + Fr(x, b)
+    q = f"{trip}，共花 {num(t)} 小時，{speeds}。若{road} $x$ {unit}，則依題意可列出方程式為何？"
+    return eq(q, f"\\dfrac{{x}}{{{a}}} + \\dfrac{{x}}{{{b}}} = {num(t)}", x)
+
+
 GEN = {
     "M1": m1, "M2": m2, "M3": m3, "M4": m4, "M5": m5, "M6": m6, "M7": m7,
     "L1": l1, "L2": l2, "L3": l3, "L4": l4, "L5": l5, "L6": l6, "L7": l7, "L8": l8, "L9": l9, "L10": l10,
@@ -1161,6 +1246,7 @@ GEN = {
     "R1": r1, "R2": r2, "R3": r3,
     "E8": e8, "E9": e9, "E10": e10,
     "E11": e11, "E12": e12, "E13": e13, "R4": r4,
+    "R5": r5, "R6": r6,
 }
 
 
