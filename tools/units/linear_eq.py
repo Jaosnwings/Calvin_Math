@@ -482,7 +482,8 @@ def l3(rng, i, total=None):
     n = rng.randint(8, 25)
     e1 = rng.randint(1, (q_ - p) * n - 1) if rng.random() < 0.8 else -rng.randint(1, 5)
     e2 = e1 - (q_ - p) * n
-    if abs(e2) > 40:
+    # 情境要合理：剩下的要少於人數（否則每人還能再多分 1 個）
+    if abs(e2) > 40 or e1 >= n:
         return l3(rng, i, total)
     total = (i % 2 == 1) if total is None else total
     head = f"將一箱{thing}分給一群{who}，若每人分 {p} {u}，{_left(e1, u)}；若每人分 {q_} {u}，{_left(e2, u)}。"
@@ -504,6 +505,9 @@ def l4(rng, i, total=None):
     c = rng.randint(8, 20)
     r1 = rng.randint(1, (q_ - p) * c - 1)
     r2 = (q_ - p) * c - r1
+    # 情境要合理：多出的人要少於一班（組）人數，否則可以再多編一班；少的人也要少於一班人數
+    if r1 >= p or r2 >= q_:
+        return l4(rng, i, total)
     x = p * c + r1
     g, gs = ("班", "班級數") if cls else ("組", "組數")
     head = "某國中七年級新生報到後開始編班" if cls else "某社團新生報到後開始分組"
