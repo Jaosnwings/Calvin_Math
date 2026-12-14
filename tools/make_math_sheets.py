@@ -118,7 +118,8 @@ def question_page(book, unit, code, items, sheet_no, copies):
         instr = items[0]["q"]
     sheet_header(fig, unit, t, code, sheet_no, copies, instr)
     longest = max(sum(b5._tok_width(tok) for tok in b5._TOKEN.findall(x)) for x in texts)
-    if has_fig or longest <= 17:
+    # 產生器可在題目加 wide=True，強制排一欄（例如多層括號的長算式，寬度估算會偏小）
+    if has_fig or (longest <= 17 and not any(it.get("wide") for it in items)):
         page_grid(fig, items, texts)
     else:
         page_list(fig, texts)
