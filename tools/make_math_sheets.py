@@ -68,7 +68,7 @@ def sheet_header(fig, unit, t, code, sheet_no, copies, instr):
     b5.hline(fig, H - 0.6, color="#888888")
     title = f"題型 {code}　{t['name']}" + (f"　第 {sheet_no} 張" if copies > 1 else "")
     T(fig, M, H - 0.92, title, size=13.5, bold=True)
-    T(fig, W - M, H - 0.92, "姓名：＿＿＿＿　日期：＿＿＿＿　分數：＿＿ / 10", size=9, ha="right")
+    T(fig, W - M, H - 0.92, f"姓名：＿＿＿＿　日期：＿＿＿＿　分數：＿＿ / {t['n']}", size=9, ha="right")
     if instr:
         T(fig, M, H - 1.22, instr, size=10, color="#333333")
 
@@ -229,7 +229,7 @@ def main():
     with open(os.path.join(out, f"{name}.json"), "w", encoding="utf-8") as f:
         json.dump([{"題型": c, "第幾張": k, "題目": [{x: v for x, v in it.items() if x != "check"} for it in items]}
                    for c, k, _, items in sheets], f, ensure_ascii=False, indent=1)
-    print(f"{name}.pdf：{len(sheets)} 張題目（每張 10 題）＋解答 {total - nq} 頁，全部通過驗證。輸出：{out}")
+    print(f"{name}.pdf：{len(sheets)} 張題目＋解答 {total - nq} 頁，全部通過驗證。輸出：{out}")
 
 
 if __name__ == "__main__":
