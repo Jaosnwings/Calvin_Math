@@ -88,7 +88,9 @@ def P(tex: str):
     for a, b in [("\\dfrac", "\\frac"), ("\\times", "\\cdot"), ("\\{", "("), ("\\}", ")"), ("[", "("), ("]", ")")]:
         tex = tex.replace(a, b)
     # 「2y × (-6)」這種隱含乘法接乘除號，解析器會有歧義，先把單項式括起來
-    tex = re.sub(r"(-?(?:\\frac\{\d+\}\{\d+\}|\d+))([a-z])\s*\\(cdot|div)", r"(\1 \\cdot \2) \\\3", tex)
+    tex = re.sub(r"(-?(?:\\frac\{\d+\}\{\d+\}|\d+(?:\.\d+)?))([a-z])\s*\\(cdot|div)", r"(\1 \\cdot \2) \\\3", tex)
+    # 「20(x + 1) × 0.9」同樣先把係數乘括號整個括起來
+    tex = re.sub(r"(\d+(?:\.\d+)?)(\([^()]*\))\s*\\(cdot|div)", r"(\1 \\cdot \2) \\\3", tex)
     return sp.nsimplify(parse_latex(tex, backend="lark"), rational=True)
 
 
@@ -1323,7 +1325,212 @@ def _mix(code):
     return gen
 
 
+# ================================================================ 3-3 應用問題（習作 P.57–59，課本 P.193–198 例 3–7、精熟題）
+# 2026-12-15 依 Jason 拍的習作 P.57–59 照片。每題要自己設未知數、列式、解出答案。
+# 解答：設什麼為 x、方程式、解、答案的意思（列式不唯一，等價的式子算對）。
+def _ap(q, setv, eq_tex, v, s, meaning):
+    return dict(q=q, ans=f"設{setv}：${eq_tex}$，${v} = {num(s)}$；{meaning}", work="",
+                check=("eq", eq_tex, v, s), wide=True)
+
+
+def _d(n) -> str:
+    """小數到百分位：Fr(21, 20) → 1.05。"""
+    n = Fr(n)
+    assert 100 % n.denominator == 0, n
+    s = f"{float(n):.2f}".rstrip("0").rstrip(".")
+    return s
+
+
+_W1 = [("綜合水果禮盒", "盒", "鮮花", "束", "某公司"), ("蛋糕", "個", "飲料", "杯", "班長"),
+       ("筆記本", "本", "原子筆", "枝", "老師"), ("大人票", "張", "兒童票", "張", "王先生"),
+       ("便當", "個", "湯", "碗", "店長")]
+
+
+def w1(rng, i):
+    """例 3：一個甲加一個乙共 S 元，買 a 個甲、b 個乙共 T 元，求其中一種的單價。"""
+    A, ua, B, ub, who = _W1[i % len(_W1)]
+    while True:
+        pa, pb = rng.randrange(60, 500, 10), rng.randrange(20, 300, 10)
+        a, b = rng.randint(2, 6), rng.randint(2, 8)
+        if a != b and pa > pb:
+            break
+    S_, T_ = pa + pb, a * pa + b * pb
+    ask_b = i % 2 == 0
+    item, u, s = (B, ub, pb) if ask_b else (A, ua, pa)
+    q = (f"{A}一{ua}和{B}一{ub}共 {S_} 元，{who}共買了{A} {a} {ua}和{B} {b} {ub}，"
+         f"合計 {T_} 元，則{item}一{u}多少元？")
+    eq_tex = f"{a}({S_} - x) + {b}x = {T_}" if ask_b else f"{a}x + {b}({S_} - x) = {T_}"
+    return _ap(q, f"{item}一{u} $x$ 元", eq_tex, "x", s, f"{item}一{u} {s} 元")
+
+
+_W2 = [("糖果", "顆", "全班同學"), ("鉛筆", "枝", "一群學生"), ("橘子", "個", "一群小朋友"), ("貼紙", "張", "球隊隊員")]
+
+
+def w2(rng, i):
+    """例 4：平分東西，剩下與不夠，求人數和總數。"""
+    thing, u, who = _W2[i % len(_W2)]
+    while True:
+        p = rng.randint(3, 8)
+        q_ = p + rng.randint(1, 2)
+        n = rng.randint(8, 35)
+        e1 = rng.randint(1, (q_ - p) * n - 1) if rng.random() < 0.8 else -rng.randint(1, 6)
+        e2 = e1 - (q_ - p) * n
+        if abs(e2) <= 45 and e1 < n and e2 != 0:
+            break
+    tot = p * n + e1
+    q = (f"將一袋{thing}平分給{who}，如果每人分 {p} {u}，{_left(e1, u)}；如果每人分 {q_} {u}，"
+         f"{_left(e2, u)}，則共有多少人？這一袋{thing}共有多少{u}？").replace("不足", "不夠")
+    meaning = f"{n} 人，{thing} {tot} {u}"
+    if i % 2 == 0:
+        return _ap(q, "人數 $x$ 人", f"{lin(p, e1)} = {lin(q_, e2)}", "x", n, meaning)
+    eq_tex = f"\\dfrac{{{lin(1, -e1)}}}{{{p}}} = \\dfrac{{{lin(1, -e2)}}}{{{q_}}}"
+    return _ap(q, f"{thing}共 $x$ {u}", eq_tex, "x", tot, meaning)
+
+
+_ZH = "零一二三四五六七八九"
+_DISC = {90: "九折", 80: "八折", 70: "七折", 60: "六折", 85: "八五折", 75: "七五折", 95: "九五折", 65: "六五折"}
+_W3 = [("雙球鞋", "商店"), ("件外套", "服飾店"), ("台電風扇", "家電行"), ("個書包", "文具店"), ("支手錶", "鐘錶行")]
+
+
+def w3(rng, i):
+    """例 5：成本加成當定價，打折賣出，賺或賠，求成本。"""
+    item, shop = _W3[i % len(_W3)]
+    while True:
+        k = rng.randint(2, 6)
+        d = rng.choice(list(_DISC))
+        m = Fr(10 + k, 10)
+        f = m * Fr(d, 100) - 1
+        c = rng.randrange(200, 6001, 100)
+        P_ = c * f
+        if f != 0 and P_.denominator == 1 and abs(P_) >= 20 and (i % 5 != 4 or f < 0):
+            break
+    P_ = int(P_)
+    gain = f"老闆可賺 {P_} 元" if P_ > 0 else f"老闆會賠 {-P_} 元"
+    q = (f"{shop}促銷某{item}，如果以成本加{_ZH[k]}成當定價，售出時按定價打{_DISC[d]}，則{gain}。"
+         f"如果這{item}的成本是 $x$ 元，則：(1) 以含 $x$ 的一元一次式表示定價（須化簡）。"
+         f"(2) 列出一元一次方程式。(3) 求成本。")
+    if P_ > 0:
+        eq_tex = f"{_d(m)}x \\times {_d(Fr(d, 100))} - x = {P_}"
+    else:
+        eq_tex = f"x - {_d(m)}x \\times {_d(Fr(d, 100))} = {-P_}"
+    it = _ap(q, "成本 $x$ 元", eq_tex, "x", c, f"成本 {c} 元")
+    it["ans"] = f"(1) ${_d(m)}x$ 元　(2) ${eq_tex}$　(3) {c} 元"
+    return it
+
+
+# 情境：(去程說法, 速率說法, 時間單位, 距離問句, 速率組合(去, 回), 去的動作, 回的動作)
+_W4 = [
+    ("有一台堆高機，貨叉由底部上升到頂部，再下降回到底部", "上升的速率為每秒 {a} 公分，下降的速率為每秒 {b} 公分",
+     "秒", "貨叉底部到頂部的距離為多少公分", [(30, 40), (20, 30), (25, 50), (40, 60), (30, 45), (20, 25)], "上升", "下降"),
+    ("{who}從家裡跑步到公園，再沿原路走路回家", "跑步每分鐘 {a} 公尺，走路每分鐘 {b} 公尺",
+     "分鐘", "家到公園的距離為多少公尺", [(150, 60), (120, 80), (200, 50), (180, 60), (150, 100), (160, 80)], "跑步", "走路"),
+    ("一艘船從甲港順流開到乙港，再逆流開回甲港", "順流時速 {a} 公里，逆流時速 {b} 公里",
+     "小時", "甲、乙兩港的距離為多少公里", [(30, 20), (24, 16), (36, 18), (40, 24), (25, 20)], "去程", "回程"),
+    ("{who}搭纜車上山，再沿原路走路下山", "纜車每分鐘 {a} 公尺，走路每分鐘 {b} 公尺",
+     "分鐘", "山下到山上的距離為多少公尺", [(200, 50), (150, 60), (120, 40), (180, 60)], "上山", "下山"),
+]
+
+
+def w4(rng, i):
+    """例 6：來回兩段速率不同，給總時間（或時間差），求距離。"""
+    trip, sp_, tu, ask, pairs, go, back = _W4[i % len(_W4)]
+    who = rng.choice(NAMES)
+    a, b = rng.choice(pairs)
+    L = a * b // gcd(a, b)
+    diff = i % 3 == 2
+    while True:
+        x = L * rng.randint(1, 4)
+        t = Fr(x, a) - Fr(x, b) if diff else Fr(x, a) + Fr(x, b)
+        if t.denominator == 1 and t != 0 and abs(t) <= 60:
+            break
+    trip = trip.format(who=who)
+    speeds = sp_.format(a=a, b=b)
+    stay = "（不計停留時間）" if i % len(_W4) == 0 else ""
+    if diff:
+        slow, fast, s1, s2 = (go, back, a, b) if a < b else (back, go, b, a)
+        q = f"{trip}，{speeds}，{slow}比{fast}多花 {abs(t)} {tu}，則{ask}？"
+        eq_tex = f"\\dfrac{{x}}{{{s1}}} - \\dfrac{{x}}{{{s2}}} = {abs(t)}"
+    else:
+        q = f"{trip}，共花 {t} {tu}{stay}，{speeds}，則{ask}？"
+        eq_tex = f"\\dfrac{{x}}{{{a}}} + \\dfrac{{x}}{{{b}}} = {t}"
+    unit_ = ask[ask.index("多少") + 2:]
+    return _ap(q, f"距離 $x$ {unit_}", eq_tex, "x", x, f"{x} {unit_}")
+
+
+_W5 = [("100 元鈔票", "500 元鈔票", 100, 500, "張", "總價值為"), ("100 元鈔票", "1000 元鈔票", 100, 1000, "張", "總價值為"),
+       ("5 元硬幣", "10 元硬幣", 5, 10, "枚", "總金額為"), ("10 元硬幣", "50 元硬幣", 10, 50, "枚", "總金額為"),
+       ("優待票（每張 {s} 元）", "全票（每張 {l} 元）", None, None, "張", "收入")]
+
+
+def w5(rng, i):
+    """例 7：兩種面額共 N 張（枚），總值 T，求其中一種的數量。"""
+    A, B, sm, lg, u, tv = _W5[i % len(_W5)]
+    if sm is None:
+        sm, lg = rng.choice([(150, 250), (120, 200), (60, 100), (180, 300), (200, 350)])
+        A, B = A.format(s=sm), B.format(l=lg)
+    n = rng.randint(6, 30)
+    k = rng.randint(1, n - 1)          # 小面額的數量
+    T_ = sm * k + lg * (n - k)
+    ask_small = i % 3 != 2
+    if "優待" in A:
+        q = f"某場表演賣出{A}和{B}共 {n} {u}，{tv} {T_} 元，則{(A if ask_small else B).split("（")[0]}賣出多少{u}？"
+    else:
+        q = f"有{A}和{B}共 {n} {u}，{tv} {T_} 元，則{A if ask_small else B}有多少{u}？"
+    nm = (A if ask_small else B).split("（")[0]
+    if ask_small:
+        return _ap(q, f"{nm} $x$ {u}", f"{sm}x + {lg}({n} - x) = {T_}", "x", k, f"{nm} {k} {u}")
+    return _ap(q, f"{nm} $x$ {u}", f"{sm}({n} - x) + {lg}x = {T_}", "x", n - k, f"{nm} {n - k} {u}")
+
+
+_W6 = [("冰棒", "支", "超商", 20), ("布丁", "個", "麵包店", 25), ("筆記本", "本", "文具店", 40),
+       ("原子筆", "枝", "書局", 15), ("飲料", "瓶", "超市", 30)]
+
+
+def w6(rng, i):
+    """精熟題 1：再多買幾個就全部打折，反而比現在便宜 c 元。"""
+    item, u, shop, p = _W6[i % len(_W6)]
+    who = rng.choice(NAMES)
+    while True:
+        d = rng.choice([90, 80, 85, 95, 75])
+        m = 1 if i % 4 != 3 else 2
+        x = rng.randint(5, 30)
+        c = p * x - p * (x + m) * Fr(d, 100)
+        if c.denominator == 1 and 10 <= c:
+            break
+    c = int(c)
+    final = i % 2 == 0
+    q = (f"已知{item} 1 {u} {p} 元，{who}去{shop}買一些{item}，結帳時店員告訴{who}：「如果你再多買 {m} {u}{item}"
+         f"就可以全部打{_DISC[d]}，價錢會比現在便宜 {c} 元。」{who}說：「好！我多買 {m} {u}。」"
+         + (f"最後{who}買了多少{u}{item}？" if final else f"{who}原本想買多少{u}{item}？"))
+    eq_tex = f"{p}x - {p}(x + {m}) \\times {_d(Fr(d, 100))} = {c}"
+    meaning = f"原本 {x} {u}，最後買 {x + m} {u}" if final else f"原本想買 {x} {u}"
+    return _ap(q, f"原本想買 $x$ {u}", eq_tex, "x", x, meaning)
+
+
+def w7(rng, i):
+    """精熟題 2：正方形剪兩次長條，兩條面積相等（或相差 k），求原邊長。"""
+    who = rng.choice(NAMES)
+    mode = 0 if i % 3 != 2 else rng.choice([1, -1])
+    while True:
+        a = rng.randint(2, 6)
+        b = rng.randint(a + 1, 10)
+        x = rng.randint(b + 3, 30)
+        k = b * (x - a) - a * x
+        if (mode == 0 and k == 0) or (mode == 1 and k > 0) or (mode == -1 and k < 0):
+            break
+    if mode == 0:
+        cond, eq_tex = "兩次剪下的長條面積相等", f"{a}x = {b}(x - {a})"
+    elif mode == 1:
+        cond, eq_tex = f"第二次剪下的長條面積比第一次多 {k} 平方公分", f"{b}(x - {a}) - {a}x = {k}"
+    else:
+        cond, eq_tex = f"第一次剪下的長條面積比第二次多 {-k} 平方公分", f"{a}x - {b}(x - {a}) = {-k}"
+    q = (f"{who}將一張正方形紙片剪去寬為 {a} 公分的長條後，再從剩下的長方形紙片上，沿著平行短邊的方向，"
+         f"剪下寬為 {b} 公分的長條。如果{cond}，求原正方形紙片的邊長。")
+    return _ap(q, "邊長 $x$ 公分", eq_tex, "x", x, f"邊長 {x} 公分")
+
+
 GEN = {
+    "W1": w1, "W2": w2, "W3": w3, "W4": w4, "W5": w5, "W6": w6, "W7": w7,
     "M1": m1, "M2": m2, "M3": m3, "M4": m4, "M5": m5, "M6": m6, "M7": m7,
     "L1": l1, "L2": l2, "L3": l3, "L4": l4, "L5": l5, "L6": l6, "L7": l7, "L8": l8, "L9": l9, "L10": l10,
     "S1": s1, "S2": s2, "S3": s3, "S4": s4, "S5": s5, "S6": s6, "S7": s7, "S8": s8, "S9": s9, "S10": s10,
@@ -1418,4 +1625,5 @@ SHEETS = {
     "P159": ("3-2_移項法則_P159", ["E8", "E9", "E10"]),
     "P160": ("3-2_含分數方程式_P160", ["E11", "E12", "E13"]),
     "混合": ("3-2_混合練習卷_一至四", ["X1", "X2", "X3", "X4"]),
+    "P57-59": ("3-3_應用問題_習作P57-59", ["W1", "W2", "W3", "W4", "W5", "W6", "W7"]),
 }
