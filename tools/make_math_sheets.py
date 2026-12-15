@@ -57,13 +57,18 @@ def split_prefix(items):
     return "", [it["q"] for it in items]
 
 
+def _src(ref):
+    """出處：課本頁碼前面加「課本」；習作的題目（ref 以「習作」開頭）照寫。"""
+    return ref if ref.startswith("習作") else f"課本 {ref}"
+
+
 def sheet_header(fig, unit, t, code, sheet_no, copies, instr):
     T(fig, M, H - 0.5, f"{unit.CHAPTER}｜{t['sec']}", size=10, color="#222222")
-    T(fig, W - M, H - 0.5, f"課本 {t['ref']}", size=10, bold=True, ha="right")
+    T(fig, W - M, H - 0.5, _src(t['ref']), size=10, bold=True, ha="right")
     b5.hline(fig, H - 0.6, color="#888888")
     title = f"題型 {code}　{t['name']}" + (f"　第 {sheet_no} 張" if copies > 1 else "")
     T(fig, M, H - 0.92, title, size=13.5, bold=True)
-    T(fig, W - M, H - 0.92, "姓名：＿＿＿＿　日期：＿＿＿＿　分數：＿＿ / 10", size=9, ha="right")
+    T(fig, W - M, H - 0.92, f"姓名：＿＿＿＿　日期：＿＿＿＿　分數：＿＿ / {t['n']}", size=9, ha="right")
     if instr:
         T(fig, M, H - 1.22, instr, size=10, color="#333333")
 
@@ -174,7 +179,7 @@ def answer_pages(book, unit, sheets, title):
         y -= 0.3
         name = f"題型 {code}　{t['name']}" + (f"　第 {sheet_no} 張" if copies > 1 else "")
         T(fig, M, y, name, size=10, bold=True)
-        T(fig, M + _ans_width(name, 10) * 1.02 + 0.15, y, f"課本 {t['ref']}", size=8, color=GRAY)
+        T(fig, M + _ans_width(name, 10) * 1.02 + 0.15, y, _src(t['ref']), size=8, color=GRAY)
         y -= 0.04
         for r, h in zip(rows, rh):
             if y - h < 0.55:
@@ -219,12 +224,12 @@ def main():
     for code, k, copies, items in sheets:
         question_page(book, unit, code, items, k, copies)
     nq = book.n
-    answer_pages(book, unit, sheets, name.replace("_", "　").replace("P", "課本 P.", 1))
+    answer_pages(book, unit, sheets, name.replace("_", "　").replace("習作P", "習作 P.").replace("　P", "　課本 P.", 1))
     total = book.close()
     with open(os.path.join(out, f"{name}.json"), "w", encoding="utf-8") as f:
         json.dump([{"題型": c, "第幾張": k, "題目": [{x: v for x, v in it.items() if x != "check"} for it in items]}
                    for c, k, _, items in sheets], f, ensure_ascii=False, indent=1)
-    print(f"{name}.pdf：{len(sheets)} 張題目（每張 10 題）＋解答 {total - nq} 頁，全部通過驗證。輸出：{out}")
+    print(f"{name}.pdf：{len(sheets)} 張題目＋解答 {total - nq} 頁，全部通過驗證。輸出：{out}")
 
 
 if __name__ == "__main__":
