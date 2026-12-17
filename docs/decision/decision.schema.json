@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "decision.schema.json",
-  "title": "待決策頁（decision-page/v1、v2）與 Jason 回覆（decision-answer/v1、v2）",
+  "title": "待決策頁（decision-page/v1、v2、v3）與 Jason 回覆（decision-answer/v1、v2）",
   "description": "正本在 Jaosnwings/claude-workflow 的 decision/，各專案 docs/decision/ 是複製。page 是 Claude 填進 decision_template.html 的資料；answer 是頁面匯出、Claude 讀回來的檔。v2 回覆自己就能當 prompt 餵給 Claude。",
   "oneOf": [
     {
@@ -39,7 +39,8 @@
         "schema": {
           "enum": [
             "decision-page/v1",
-            "decision-page/v2"
+            "decision-page/v2",
+            "decision-page/v3"
           ]
         },
         "decision_id": {
@@ -97,7 +98,8 @@
                 "type": "string"
               },
               "background": {
-                "type": "string"
+                "type": "string",
+                "description": "背景；v3 寫前因後果：因為什麼、造成什麼"
               },
               "suggestion": {
                 "type": "string"
@@ -141,12 +143,31 @@
                     "action": {
                       "type": "string",
                       "description": "選了這個選項 Claude 會做什麼（v2，可省略）"
+                    },
+                    "visual": {
+                      "$ref": "#/$defs/visual",
+                      "description": "這個選項的樣子（v3，顯示在右半邊）"
                     }
                   }
                 }
               },
               "recommended": {
                 "type": "string"
+              },
+              "problem": {
+                "type": "string",
+                "description": "問題描述：這題要決定什麼（v3 必填）"
+              },
+              "visuals": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/visual"
+                },
+                "description": "右半邊的截圖、示意圖或 SVG（v3：題目或選項至少一張）"
+              },
+              "no_screenshot": {
+                "type": "string",
+                "description": "沒有實際畫面截圖時，說明為什麼截不到（v3.2）"
               }
             }
           }
@@ -258,6 +279,10 @@
               "irreversible": {
                 "type": "boolean",
                 "description": "做了不能復原（v2）"
+              },
+              "problem": {
+                "type": "string",
+                "description": "問題描述（v3 頁面匯出）"
               }
             }
           }
@@ -279,6 +304,45 @@
           "description": "來源頁面路徑（v2）"
         }
       }
+    },
+    "visual": {
+      "type": "object",
+      "description": "右半邊的圖（v3）：svg 或 src 擇一。優先順序：有實際畫面就放截圖（kind=screenshot）；沒有才用 SVG 示意圖（svg）或原始文件截圖（source）。不放個資",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "screenshot",
+            "svg",
+            "source"
+          ],
+          "description": "圖的種類（v3.2）：screenshot 實際畫面截圖（優先）、svg 示意圖、source 原始文件截圖"
+        },
+        "svg": {
+          "type": "string",
+          "description": "內嵌 SVG（<svg ...>...</svg>）"
+        },
+        "src": {
+          "type": "string",
+          "description": "圖檔相對路徑或 data URL（png/jpg/webp）"
+        },
+        "caption": {
+          "type": "string",
+          "description": "圖說：這張圖在講什麼"
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "svg"
+          ]
+        },
+        {
+          "required": [
+            "src"
+          ]
+        }
+      ]
     }
   }
 }

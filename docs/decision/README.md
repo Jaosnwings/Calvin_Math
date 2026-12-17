@@ -3,13 +3,35 @@
 > 正本：`Jaosnwings/claude-workflow` 的 `decision/`。各專案的 `docs/decision/` 是複製（版本記在 `docs/decision/VERSION`），不要在專案裡改，改正本再用 `sync.sh` 同步。
 > 2026-12-02 car_light_system 首次加入（v1）；2026-12-04 Jason 決定定成所有專案的標準並升 v2（決策 20261204-claude-workflow-standard）。
 
+## 每一題長什麼樣（v3，Jason 2026-12-10）
+
+每一題分左右兩半：
+
+| 左半邊：讓 Jason 選 | 右半邊：讓 Jason 看懂 |
+|---|---|
+| **問題描述**（`problem`）：這題要決定什麼，一兩句。<br>**前因後果**（`background`）：因為什麼、造成什麼、現況，附連結。<br>**影響**（`impact`）：選了／不選會怎樣、會動到哪裡。<br>**★ Claude 建議選 X**（`recommended`＋`suggestion` 理由）。<br>**選項**（`options`，至少兩個，各附 `impact`、`action`）。 | **截圖、示意圖或 SVG**（`visuals`，至少一張）：這件事做了會長什麼樣、要改哪裡、流程怎麼走。<br>每個選項也可以各放一張（`options[].visual`），右邊會標「選項 A」「★ 建議」。 |
+
+- **圖的優先順序**（Jason 2026-12-12：頁面沒有範例圖他看不懂問題）：
+  1. **實際畫面的截圖**（`kind: "screenshot"`）：這題講的畫面、錯誤、資料表、現場狀況，有現成截圖或自己能截到（例如登入測試站截圖）就一定先放。
+  2. 真的截不到才用 **SVG 示意圖**（`kind: "svg"`：流程圖、前後對照、版面示意、時間軸）或 **原始文件的截圖**（`kind: "source"`：規格書、PDF、表單、對方來信那一頁），並在題目寫 `no_screenshot` 說明為什麼沒有實際畫面（例如「畫面還沒做出來」）。
+  - 頁面會在圖上標「實際畫面／原始文件／示意圖」，截圖排最前面。
+- 圖寫法：`{"kind": "screenshot", "src": "data:image/png;base64,…", "caption": "…"}`、`{"kind": "source", "src": "…", "caption": "…"}` 或 `{"kind": "svg", "svg": "<svg …>…</svg>", "caption": "…"}`（`src` 也可以是和頁面放一起的相對路徑；要單檔傳給 Jason 就用 data URL）。圖說寫這張圖在講什麼。
+- 圖裡不放密碼、金鑰、個資。
+
 ## 檔案
 
 | 檔案 | 用途 |
 |---|---|
-| `decision_template.html` | 決策頁範本。複製後只改 `<script id="decision-data">` 裡的 JSON。不需網路，瀏覽器直接開 |
-| `decision.schema.json` | 頁面資料（`decision-page/v2`）與回覆（`decision-answer/v2`）的 JSON Schema，也接受 v1 |
+| `decision_template.html` | 決策頁範本（v3，每題左右兩半）。複製後只改 `<script id="decision-data">` 裡的 JSON。不需網路，瀏覽器直接開 |
+| `decision.schema.json` | 頁面資料（`decision-page/v3`）與回覆（`decision-answer/v2`）的 JSON Schema，也接受舊版 |
 | `check_decision.py` | 檢查頁面資料、讀回覆並印出摘要 |
+
+## v3 跟 v2 差在哪
+
+- 每題多必填 `problem`（問題描述），`background` 寫成前因後果。
+- 每題右半邊至少一張圖（`visuals` 或選項的 `visual`），每張標 `kind`；沒有 `screenshot` 的題目要寫 `no_screenshot`（v3.2 起，只檢查頁面時會擋；連回覆一起檢查時只提醒）。
+- 建議改成選項上方一條「★ Claude 建議選 X」＋理由。
+- 回覆 JSON 格式不變（`decision-answer/v2`），每項多帶 `problem`。
 
 ## v2 跟 v1 差在哪
 
@@ -23,14 +45,16 @@
 
 ## 流程
 
-1. **Claude 做頁面**：複製 `decision_template.html`，檔名 `decision_YYYYMMDD-簡述.html`，把每個待決策事項填進 JSON：
-   - `background` 背景：為什麼要決定、現在的狀況，附 issue／PR／檔案連結（`refs`）。
+1. **Claude 做頁面**：複製 `decision_template.html`，檔名 `decision_YYYYMMDD-簡述.html`，`schema` 寫 `decision-page/v3`，把每個待決策事項填進 JSON：
+   - `problem` 問題描述：這題要決定什麼。
+   - `background` 前因後果：為什麼要決定、現在的狀況、因為什麼造成什麼，附 issue／PR／檔案連結（`refs`）。
+   - `visuals` 右半邊的圖，至少一張：有實際畫面先放截圖（`kind: screenshot`），沒有才用 SVG 示意圖（`svg`）或原始文件截圖（`source`）並寫 `no_screenshot`；選項不同樣子時各附 `visual`。
    - `suggestion` Claude 的建議與理由。
    - `impact` 影響：選了會怎樣、不選會怎樣、會動到哪些地方。
    - `options` 至少兩個選項，每個可附 `impact` 與 `action`；`recommended` 指向建議的選項。
    - 做了不能復原的事（寫入實機、部署正式機、刪資料、對外發訊息）標 `irreversible: true`；會擋生產或上線的標 `urgent: true`。
    - 頁面固定提供「其他（自己寫）」「先不決定」「資訊不夠」三個選項、每項備註、整體備註，不用另外加。
-2. **跑檢查**：`python3 docs/decision/check_decision.py decision_xxx.html`，通過才交給 Jason。
+2. **跑檢查**：`python3 docs/decision/check_decision.py decision_xxx.html`，通過才交給 Jason。頁面一律繁體中文（天條，2026-12-14），有簡體字檢查會擋。
 3. **交給 Jason**：
    - claude.ai 專案 thread：放在 `/mnt/project-files/decisions/YYYYMMDD-簡述/`，附在回覆裡。
    - 筆電或其他本機 session：放在 repo 的 `docs/decision/pages/`，跟工作 branch 一起 push，在 issue／PR 留言附路徑。

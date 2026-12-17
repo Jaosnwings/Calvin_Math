@@ -99,15 +99,28 @@ uv run python tools/stats.py
 - 練習卷：`3-1_代數式的化簡_P146-147.pdf`（7 張＋解答 2 頁）、`3-2_列式_P155-156.pdf`（10 張＋解答 2 頁）、`3-1_代數式的化簡_P49-51.pdf`（14 張＋解答 2 頁），2026-12-07 依固定格式重出；`補救_2026-12-06.pdf`（R1、M1、R2 共 3 張，舊版面）；`3-2_移項法則_P159.pdf`（3 張＋解答 1 頁）、`補救_2026-12-08.pdf`（R3 1 張），2026-12-08；`3-2_含分數方程式_P160.pdf`（3 張＋解答 1 頁）、`補救_2026-12-12.pdf`（R4、E12、E13 共 3 張），2026-12-12；`3-3_應用問題_習作P57-59.pdf`（WM 一頁 7 題、W1–W7 各一題，共 10 頁＋解答 3 頁），2026-12-15。出處以「習作」開頭的題型，頁首不加「課本」。
 - Calvin 目前的兩個主要弱點（2026-12-06）：①負號乘進括號時第二項不變號；②未知數是「總量」時列式方向錯。詳見 `紀錄/2026-12-06_批改報告.md`。2026-12-08 P.159 批改 11/12，弱點①這次沒再出現；唯一錯題是除以負數漏負號（粗心），見 `紀錄/2026-12-08_批改報告.md`。2026-12-12 P.160 批改 9/16（4 題空白）：去分母時右邊整數項沒乘公分母（觀念不會），弱點①仍未再出現，見 `紀錄/2026-12-12_批改報告.md`。2026-12-15 習作 P.57–59 應用題 8/9：答案多半對但修正帶多；問定價卻寫方程式、算出 3/2 張沒發現不合理（習作第 6 題原題數據無整數解），見 `紀錄/2026-12-15_批改報告.md`。
 
-## 計畫、執行 prompt 與決策頁（claude-workflow v2，2026-12-04 Jason 決定）
+## 共用工作規則（自動同步）
 
-格式正本在 [Jaosnwings/claude-workflow](https://github.com/Jaosnwings/claude-workflow)。本 repo 的 `docs/decision/`、`docs/prompt/`、`docs/plans/_TEMPLATE*` 是複製（版本見 `docs/decision/VERSION`），不要在這裡改範本，改正本再同步。
+<!-- claude-workflow:start -->
+<!-- 版本 3.7.0 -->
+> 這一節由 [claude-workflow](https://github.com/Jaosnwings/claude-workflow) 自動更新，不要在這裡改，會被蓋掉。專案自己的規定寫在標記之外；其他各節有更具體的規定時，照那一節做。
 
-- **要 Jason 決定的事一律出 HTML 決策頁**，一項也出，不要只在對話或 issue 裡用文字列問題。用 `docs/decision/decision_template.html`，每項寫背景、建議與理由、影響、至少兩個選項並標出建議；不可復原的事標 `irreversible`。交出前跑 `uv run python docs/decision/check_decision.py 頁面.html`。對話裡只寫「有 N 項等你決定」加頁面。流程見 `docs/decision/README.md`。
+格式正本在 [Jaosnwings/claude-workflow](https://github.com/Jaosnwings/claude-workflow)。本 repo 的 `docs/decision/`、`docs/prompt/`、`docs/rules/`、`docs/lang/`、`docs/plans/_TEMPLATE*` 是複製（版本見 `docs/decision/VERSION`），不要在這裡改範本，改正本再同步。
+
+- **天條：所有產出檔案一律用繁體中文（Jason 2026-12-14，硬性規定，沒有例外）。** 包括 repo 內的文件、計畫 MD、`.prompt.json` 裡的文字、決策頁、報告、會議紀錄、Claude Doc／Artifact、issue 與 PR 內文。專有名詞、程式碼、指令、檔名可保留英文。對話裡的回覆語言照 Jason 當下的要求，但產出檔案不跟著改，一律繁體中文；寫成簡體的要改回繁體再交。交出前跑 `python3 docs/lang/check_zh_hant.py <檔案或目錄>` 找簡體字（`check_decision.py`、`check_prompt.py` 也會擋）；引用原文（客戶原檔、log、日文）那一行加 `zh-hant-ignore`。
+- **天條：資料庫嚴格遵守正規化三原則 1NF／2NF／3NF（Jason 2026-12-17，硬性規定）。** 只要有新增或更動資料庫（建表、加欄位、改欄位用途、ORM model），照下面匯入的 `docs/rules/db-normalization.md` 設計，並跑 `python3 docs/rules/check_db_normal.py`，錯誤要改掉才能交。快照欄位註解標明即可；其他反正規化要先出決策頁讓 Jason 同意。**舊表不動**：不符合的記到 `docs/db/正規化待辦.md`，要改舊表先出決策頁。規則全文（開工時自動載入）：
+  @docs/rules/db-normalization.md
+- **要 Jason 決定的事一律出 HTML 決策頁**，一項也出，不要只在對話或 issue 裡用文字列問題。用 `docs/decision/decision_template.html`（`decision-page/v3`），每題左右兩半：**左邊**寫問題描述（`problem`）、前因後果（`background`）、影響（`impact`）、建議與理由，至少兩個選項並標出建議的那個；**右邊**放圖（`visuals`，至少一張），讓人一眼看懂這件事要做什麼。圖的優先順序（Jason 2026-12-12）：①有實際畫面就先放**截圖**（現成的、或自己能截到的，`kind: screenshot`）；②沒有截圖才用 **SVG 示意圖**（`kind: svg`）或**原始文件的截圖**（`kind: source`），並在 `no_screenshot` 寫為什麼截不到；不可復原的事標 `irreversible`。交出前跑 `python3 docs/decision/check_decision.py 頁面.html`。對話裡只寫「有 N 項等你決定」加頁面。流程見 `docs/decision/README.md`。
 - **Jason 匯出的回覆 JSON 等同他本人同意**，照每項 `status` 做（decided 照做、custom 照寫的做、deferred／unanswered 不動、need_info 補資料重出一頁）。結論寫回 issue／PR 或計畫 MD。等待期間，不受影響、可復原的工作照常做。
-- **大工作**（超過一個 PR、要開圓桌、或要交給別的 session／機器）先寫計畫 `docs/plans/YYYY-MM-DD_主題.md`，同目錄放同名 `.prompt.json`（`run-prompt/v1`），跑 `uv run python docs/prompt/check_prompt.py`。一般小修不用。說明見 `docs/prompt/README.md`。
-- 頁面、回覆、prompt 都不放密碼、token、個資（決策頁裡用「孩子」，不寫名字）。
-- 本專案的例外：平常出題、批改、補救不需要計畫 MD 或決策頁；題型範圍、難度、每天題數這類事直接照 Jason 在對話裡說的做。
+- **大工作**（超過一個 PR、要開圓桌、或要交給別的 session／機器）先寫計畫 `docs/plans/YYYY-MM-DD_主題.md`，同目錄放同名 `.prompt.json`（`run-prompt/v1`），跑 `python3 docs/prompt/check_prompt.py`。一般小修不用。說明見 `docs/prompt/README.md`。
+- 頁面、回覆、prompt 都不放密碼、token、個資。
+<!-- claude-workflow:end -->
+
+本專案補充：
+
+- 檢查程式在這台電腦用 `uv run python …` 執行，例如 `uv run python docs/decision/check_decision.py 頁面.html`。
+- 決策頁裡用「孩子」，不寫名字。
+- 平常出題、批改、補救不需要計畫 MD 或決策頁；題型範圍、難度、每天題數這類事直接照 Jason 在對話裡說的做。
 
 ## 紀錄
 - 前一階段的交接見 `docs/handoff_2026-12-06.md`。

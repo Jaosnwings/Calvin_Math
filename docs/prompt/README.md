@@ -23,7 +23,7 @@
 1. 寫計畫 MD。
 2. 有要 Jason 決定的事就出決策頁（見 `docs/decision/README.md`），等回覆；同時做不受影響、可復原的部分。
 3. 把決定寫回計畫 MD 的「待決策」表，寫 prompt JSON。
-4. 跑 `python3 docs/prompt/check_prompt.py docs/plans/xxx.prompt.json`。
+4. 跑 `python3 docs/prompt/check_prompt.py docs/plans/xxx.prompt.json`。計畫與 prompt 一律繁體中文（天條，2026-12-14），有簡體字檢查會擋。
 5. 開工時把 prompt JSON 丟給執行的 session（同一個 thread、另一個 session、筆電 Claude Code 都可以）。
 6. 做完照 `report_to` 回報，計畫 MD 的 `status` 改成 `done`。
 
