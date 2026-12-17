@@ -7,7 +7,16 @@
   python3 docs/decision/check_decision.py 回覆.json              # 只讀回覆
 
 只用標準函式庫。正本在 Jaosnwings/claude-workflow 的 decision/，各專案 docs/decision/ 是複製。
-接受 v1 與 v2 的頁面與回覆。
+接受 v1、v2、v3 的頁面與 v1、v2 的回覆。
+新頁面一律用 v3：每題要有 problem（問題描述）、background（前因後果）、impact（影響）、
+suggestion（建議與理由）、至少兩個選項與 recommended，以及右半邊至少一張圖
+（題目的 visuals，或選項的 visual；svg 或 src）。
+v3.2 起每張圖要標 kind，優先順序（Jason 2026-12-12）：
+  1. screenshot：實際畫面的截圖（有現成的、或能截到的，一律先用）
+  2. 沒有截圖才用 svg（自己畫的示意圖）或 source（原始文件的截圖）
+  題目沒有 screenshot 時，要寫 no_screenshot 說明為什麼截不到。
+只檢查頁面時這些算錯誤；連回覆一起檢查時只提醒（舊頁面照樣能讀回覆）。
+3.3 起（天條，Jason 2026-12-14）：頁面有簡體字算錯誤，用 ../lang/check_zh_hant.py 檢查。
 """
 import json
 import re
@@ -15,6 +24,32 @@ import sys
 
 STATUSES = {"decided", "custom", "deferred", "need_info", "unanswered"}
 REQ_ITEM = ("id", "title", "background", "suggestion", "impact", "options", "recommended")
+REQ_ITEM_V3 = REQ_ITEM + ("problem",)
+PAGE_SCHEMAS = ("decision-page/v1", "decision-page/v2", "decision-page/v3")
+KINDS = {"screenshot": "實際畫面截圖", "svg": "示意圖", "source": "原始文件截圖"}
+
+
+def simplified_hits(path):
+    """天條（2026-12-14）：產出一律繁體中文。用同層 ../lang/check_zh_hant.py 找簡體字。
+    回傳 (簡體字清單, 找不到檢查程式時的提醒)。"""
+    import importlib.util
+    import os
+    lang = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lang", "check_zh_hant.py")
+    if not os.path.exists(lang):
+        return [], "找不到 ../lang/check_zh_hant.py，沒檢查簡體字（重跑 sync.sh）"
+    sys.dont_write_bytecode = True  # 不在 docs/lang/ 留 __pycache__
+    spec = importlib.util.spec_from_file_location("check_zh_hant", lang)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    text = open(path, encoding="utf-8").read()
+    return sorted(set(c for line in text.split("\n") if mod.IGNORE_MARK not in line
+                      for c in line if c in mod.S2T)), None
+
+
+def visuals_of(it):
+    vs = list(it.get("visuals") or [])
+    vs += [o["visual"] for o in it.get("options") or [] if o.get("visual")]
+    return vs
 
 
 def load_page(path):
@@ -26,9 +61,11 @@ def load_page(path):
 
 
 def check_page(p):
-    err = []
-    if p.get("schema") not in ("decision-page/v1", "decision-page/v2"):
-        err.append("schema 應為 decision-page/v2（或舊版 v1）")
+    """回傳 (錯誤, 圖的優先順序問題)。"""
+    err, pri = [], []
+    if p.get("schema") not in PAGE_SCHEMAS:
+        err.append("schema 應為 decision-page/v3（舊版 v1、v2 也接受）")
+    v3 = p.get("schema") == "decision-page/v3"
     if not re.match(r"^[0-9]{8}-[a-z0-9-]+$", p.get("decision_id", "")):
         err.append("decision_id 格式應為 YYYYMMDD-簡述（小寫英數與 -）")
     for k in ("title", "created_at"):
@@ -42,9 +79,30 @@ def check_page(p):
     seen = set()
     for i, it in enumerate(items):
         tag = it.get("id") or f"#{i}"
-        for k in REQ_ITEM:
+        for k in (REQ_ITEM_V3 if v3 else REQ_ITEM):
             if not it.get(k):
                 err.append(f"{tag}: 缺 {k}")
+        for j, v in enumerate(visuals_of(it)):
+            if not isinstance(v, dict) or not (v.get("svg") or v.get("src")):
+                err.append(f"{tag}: 第 {j + 1} 張圖要有 svg 或 src")
+            elif v.get("svg") and "<svg" not in v["svg"]:
+                err.append(f"{tag}: 第 {j + 1} 張圖的 svg 不是 <svg> 開頭的內容")
+        if v3 and not visuals_of(it):
+            err.append(f"{tag}: v3 每題右半邊至少要一張截圖、示意圖或 SVG（visuals 或選項的 visual）")
+        if v3 and visuals_of(it):
+            for j, v in enumerate(visuals_of(it)):
+                if not isinstance(v, dict):
+                    continue
+                k = v.get("kind")
+                if k not in KINDS:
+                    pri.append(f"{tag}: 第 {j + 1} 張圖要標 kind（screenshot 實際畫面／svg 示意圖／source 原始文件）")
+                elif k == "svg" and not v.get("svg"):
+                    pri.append(f"{tag}: 第 {j + 1} 張圖 kind=svg 但沒有 svg")
+                elif k in ("screenshot", "source") and not v.get("src"):
+                    pri.append(f"{tag}: 第 {j + 1} 張圖 kind={k} 要用 src 放截圖")
+            if not any(isinstance(v, dict) and v.get("kind") == "screenshot" for v in visuals_of(it)) \
+                    and not it.get("no_screenshot"):
+                pri.append(f"{tag}: 有實際畫面就先放截圖（kind=screenshot）；真的截不到，寫 no_screenshot 說明原因")
         if tag in seen:
             err.append(f"{tag}: id 重複")
         seen.add(tag)
@@ -55,7 +113,7 @@ def check_page(p):
             err.append(f"{tag}: 選項 key 重複")
         if it.get("recommended") and it["recommended"] not in keys:
             err.append(f"{tag}: recommended={it['recommended']} 不在選項裡")
-    return err
+    return err, pri
 
 
 def check_answer(a, page=None):
@@ -110,19 +168,31 @@ def main(argv):
     if not argv or len(argv) > 2:
         print(__doc__)
         return 2
-    page = answer = None
+    page = answer = page_path = None
     for path in argv:
         if path.endswith(".html"):
             page = load_page(path)
+            page_path = path
         else:
             answer = json.load(open(path, encoding="utf-8"))
-    errs = []
+    errs, warns = [], []
     if page:
-        errs += [f"頁面：{e}" for e in check_page(page)]
+        e, pri = check_page(page)
+        errs += [f"頁面：{x}" for x in e]
+        # 只檢查頁面（交出前）時，圖的優先順序算錯誤；讀回覆時只提醒，舊頁面不擋
+        (warns if answer else errs).extend(f"頁面：{x}" for x in pri)
+        bad, miss = simplified_hits(page_path)
+        if bad:
+            (warns if answer else errs).append(
+                "頁面：有簡體字 " + "".join(bad) + "，產出一律繁體中文（跑 ../lang/check_zh_hant.py 看在哪一行）")
+        if miss:
+            warns.append(f"頁面：{miss}")
     if answer:
         errs += [f"回覆：{e}" for e in check_answer(answer, page)]
     for e in errs:
         print("✗", e)
+    for w in warns:
+        print("⚠", w)
     if answer and not errs:
         summary(answer, page)
     elif page and not errs:

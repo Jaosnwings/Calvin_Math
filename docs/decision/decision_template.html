@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>待決策事項</title>
 <!--
-  待決策頁範本 v2（decision-page/v2，也能開 v1 的資料）。正本：Jaosnwings/claude-workflow 的 decision/。
+  待決策頁範本 v3（decision-page/v3，也能開 v1、v2 的資料）。
+  每一題左右兩半：左邊＝問題描述、前因後果、影響、選項（標出建議）；右邊＝截圖、示意圖或 SVG。正本：Jaosnwings/claude-workflow 的 decision/。
   各專案的 docs/decision/ 是複製，不要在專案裡改範本，改正本再同步。
   用法：複製這個檔，只改下面 <script id="decision-data"> 裡的 JSON，其他不要動。
   格式說明見同資料夾 README.md 與 decision.schema.json。
@@ -25,7 +26,7 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);
   font:15px/1.6 system-ui,-apple-system,"Segoe UI","Noto Sans TC","Microsoft JhengHei",sans-serif}
-.wrap{max-width:960px;margin:0 auto;padding:16px}
+.wrap{max-width:1280px;margin:0 auto;padding:16px}
 header{position:sticky;top:0;z-index:5;background:var(--bg);padding:12px 0 8px;border-bottom:1px solid var(--line)}
 h1{font-size:22px;margin:0 0 4px}
 .meta{color:var(--muted);font-size:13px}
@@ -67,6 +68,28 @@ footer{color:var(--muted);font-size:12px;margin:24px 0}
 .toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);
   padding:8px 16px;border-radius:6px;display:none;z-index:9}
 .missing{outline:2px solid var(--danger)}
+/* v3：每題左右兩半，左邊說明與選項，右邊圖 */
+.cols{display:block}
+.item:has(.vis:not(:empty)) .cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
+.vis:empty{display:none}
+.vis{position:sticky;top:120px;display:grid;gap:12px;max-height:calc(100vh - 140px);overflow:auto;
+  border-left:1px solid var(--line);padding-left:20px}
+.vis figure{margin:0}
+.vis figcaption{font-size:13px;color:var(--muted);margin-top:4px}
+.vis .vh{font-size:13px;font-weight:600;color:var(--muted)}
+.vis .vh.rec{color:var(--rec)}
+.vis .kind{display:inline-block;font-size:12px;padding:0 6px;border-radius:4px;margin-right:6px;border:1px solid var(--line);color:var(--muted)}
+.vis .kind.screenshot{color:var(--rec);border-color:var(--rec)}
+.vis .noshot{font-size:12px;color:var(--muted)}
+.vis img,.vis svg{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:zoom-in}
+.vis-zoom{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.8);display:flex;align-items:center;justify-content:center;padding:24px;cursor:zoom-out}
+.vis-zoom>*{max-width:100%;max-height:100%;background:#fff;border-radius:6px}
+.vis-zoom svg{width:min(1200px,100%);height:auto}
+.recbar{background:var(--rec-weak);color:var(--rec);border-radius:6px;padding:8px 12px;font-weight:600;margin-top:12px}
+.recbar .why{color:var(--ink);font-weight:normal;white-space:pre-wrap;margin-top:2px}
+.sec.problem .txt{font-size:16px}
+@media (max-width:900px){.item:has(.vis:not(:empty)) .cols{display:block}
+  .vis{position:static;max-height:none;overflow:visible;border-left:0;padding-left:0;margin-top:12px}}
 @media (max-width:600px){h1{font-size:19px}.item{padding:12px}}
 </style>
 </head>
@@ -104,7 +127,7 @@ footer{color:var(--muted);font-size:12px;margin:24px 0}
 <!-- ===== 只改這一段 ===== -->
 <script type="application/json" id="decision-data">
 {
-  "schema": "decision-page/v2",
+  "schema": "decision-page/v3",
   "decision_id": "20261202-example",
   "title": "範例：決策頁範本示範",
   "created_at": "2026-12-02T09:00:00+08:00",
@@ -112,38 +135,77 @@ footer{color:var(--muted);font-size:12px;margin:24px 0}
   "repo": "Jaosnwings/car_light_system",
   "plan": "docs/plans/2026-12-02_嚴格模式卡控.md",
   "source_page": "docs/decision/pages/decision_20261202-example.html",
-  "summary": "這是範本內建的示範資料。實際使用時整段換掉。\n每一項都寫：背景、Claude 的建議、影響，再列選項讓 Jason 選。",
+  "summary": "這是範本內建的示範資料。實際使用時整段換掉。\n每一題左邊寫：問題描述、前因後果、影響、建議，再列選項讓 Jason 選；右邊放圖讓人一眼看懂：有實際畫面就放截圖，沒有才用 SVG 示意圖或原始文件截圖。",
   "refs": [
-    {"label": "car_light_system#184", "url": "https://github.com/Jaosnwings/car_light_system/issues/184"}
+    {
+      "label": "car_light_system#184",
+      "url": "https://github.com/Jaosnwings/car_light_system/issues/184"
+    }
   ],
   "return_to": "把匯出的 JSON 上傳到這個 thread 的對話",
   "items": [
     {
       "id": "D1",
       "title": "沒刷序號時，嚴格模式要不要擋開始",
-      "background": "目前沒刷序號也能按開始，事後履歷會缺件。",
-      "suggestion": "嚴格模式擋下並送原因碼，寬鬆模式只警告。",
-      "impact": "選擋下：作業員一定要先刷碼，漏刷會停線等待；選警告：不停線但履歷可能缺件。",
+      "problem": "作業員沒刷序號就按開始，系統要擋下還是只警告。",
+      "background": "因：目前沒刷序號也能按開始。果：上週有 3 台車事後查不到履歷，要人工補。",
+      "impact": "選擋下：一定要先刷碼，漏刷會停線等待。選警告：不停線，但履歷可能缺件。會動到 PLC 許可接點與中控審查。",
+      "suggestion": "嚴格模式擋下並送原因碼，寬鬆模式只警告：履歷完整，又保留寬鬆模式給試產。",
       "urgent": false,
       "irreversible": false,
       "refs": [],
+      "visuals": [
+        {
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 480 260\" font-family=\"sans-serif\" font-size=\"14\"><rect width=\"480\" height=\"260\" fill=\"#fff\"/><rect x=\"20\" y=\"100\" width=\"110\" height=\"60\" rx=\"8\" fill=\"#e8f0fe\" stroke=\"#1f6feb\"/><text x=\"75\" y=\"135\" text-anchor=\"middle\">刷序號<\/text><rect x=\"185\" y=\"100\" width=\"110\" height=\"60\" rx=\"8\" fill=\"#fdf0e6\" stroke=\"#b3541e\"/><text x=\"240\" y=\"127\" text-anchor=\"middle\">嚴格模式<\/text><text x=\"240\" y=\"147\" text-anchor=\"middle\">檢查<\/text><rect x=\"350\" y=\"30\" width=\"110\" height=\"60\" rx=\"8\" fill=\"#e6f4ea\" stroke=\"#0f7b3f\"/><text x=\"405\" y=\"65\" text-anchor=\"middle\">允許開始<\/text><rect x=\"350\" y=\"170\" width=\"110\" height=\"60\" rx=\"8\" fill=\"#fde8e6\" stroke=\"#b42318\"/><text x=\"405\" y=\"197\" text-anchor=\"middle\">擋下＋<\/text><text x=\"405\" y=\"217\" text-anchor=\"middle\">原因碼<\/text><path d=\"M130 130H185M295 120L350 70M295 140L350 190\" stroke=\"#5b6475\" stroke-width=\"2\" fill=\"none\"/><text x=\"318\" y=\"85\" fill=\"#0f7b3f\">有刷<\/text><text x=\"318\" y=\"190\" fill=\"#b42318\">沒刷<\/text><\/svg>",
+          "kind": "svg",
+          "caption": "建議做法：嚴格模式下，沒刷序號就擋下並送原因碼"
+        }
+      ],
+      "no_screenshot": "擋下的畫面還沒做出來，先用流程示意圖",
       "options": [
-        {"key": "A", "label": "嚴格模式擋下，寬鬆只警告", "impact": "需要改 PLC 許可接點與中控審查。", "action": "開 fix/184-strict-gate，中控審查加原因碼，PLC 端開對應子 issue"},
-        {"key": "B", "label": "一律只警告", "impact": "改動最小，履歷完整性靠現場紀律。"}
+        {
+          "key": "A",
+          "label": "嚴格模式擋下，寬鬆只警告",
+          "impact": "需要改 PLC 許可接點與中控審查。",
+          "action": "開 fix/184-strict-gate，中控審查加原因碼，PLC 端開對應子 issue"
+        },
+        {
+          "key": "B",
+          "label": "一律只警告",
+          "impact": "改動最小，履歷完整性靠現場紀律。"
+        }
       ],
       "recommended": "A"
     },
     {
       "id": "D2",
       "title": "部署到 bigtime-01 的時間",
-      "background": "PR 已合併，正式機還沒更新。",
-      "suggestion": "等產線午休 12:00 再部署。",
-      "impact": "部署時中控約停 2 分鐘，站點會切 Local 照常生產。",
+      "problem": "已合併的 PR 要挑哪個時段部署到正式機。",
+      "background": "因：PR 已合併，正式機還沒更新。果：新功能現場還用不到。",
+      "impact": "部署時中控約停 2 分鐘，站點會切 Local 照常生產；挑生產中部署，現場會看到斷線。",
+      "suggestion": "等產線午休 12:00 再部署，停機時沒有人在作業。",
       "irreversible": true,
+      "visuals": [
+        {
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 480 120\" font-family=\"sans-serif\" font-size=\"13\"><rect width=\"480\" height=\"120\" fill=\"#fff\"/><line x1=\"20\" y1=\"60\" x2=\"460\" y2=\"60\" stroke=\"#5b6475\" stroke-width=\"2\"/><rect x=\"200\" y=\"45\" width=\"60\" height=\"30\" fill=\"#0f7b3f\" opacity=\".3\"/><text x=\"230\" y=\"35\" text-anchor=\"middle\" fill=\"#0f7b3f\">午休 12:00<\/text><text x=\"20\" y=\"95\">08:00<\/text><text x=\"230\" y=\"95\" text-anchor=\"middle\">12:00<\/text><text x=\"440\" y=\"95\">17:00<\/text><text x=\"230\" y=\"112\" text-anchor=\"middle\" fill=\"#5b6475\">部署時中控停約 2 分鐘<\/text><\/svg>",
+          "kind": "svg",
+          "caption": "一天的產線時段，綠色是建議部署的午休"
+        }
+      ],
+      "no_screenshot": "部署時段沒有畫面可截，用時間軸示意",
       "options": [
-        {"key": "A", "label": "今天 12:00 午休部署"},
-        {"key": "B", "label": "今天下班後部署"},
-        {"key": "C", "label": "先不部署"}
+        {
+          "key": "A",
+          "label": "今天 12:00 午休部署"
+        },
+        {
+          "key": "B",
+          "label": "今天下班後部署"
+        },
+        {
+          "key": "C",
+          "label": "先不部署"
+        }
       ],
       "recommended": "A"
     }
@@ -171,6 +233,29 @@ footer{color:var(--muted);font-size:12px;margin:24px 0}
   ];
   var $ = function(id){return document.getElementById(id);};
   function el(tag, cls, text){var e=document.createElement(tag); if(cls) e.className=cls; if(text!=null) e.textContent=text; return e;}
+  /* 右半邊的圖：{kind, caption, svg（內嵌 SVG 字串）或 src（圖檔路徑、data URL）}。內容由 Claude 產生。
+     kind 優先順序：screenshot（實際畫面截圖）> svg（示意圖）／source（原始文件截圖）。 */
+  var KIND = {screenshot:"實際畫面", source:"原始文件", svg:"示意圖"};
+  var KIND_ORDER = {screenshot:0, source:1, svg:1};
+  function addVisual(box, v, head, isRec){
+    if (!v || !(v.svg || v.src)) return;
+    var fig = el("figure");
+    var hd = el("div","vh"+(isRec?" rec":""));
+    if (KIND[v.kind]) hd.appendChild(el("span","kind "+v.kind,KIND[v.kind]));
+    if (head) hd.appendChild(document.createTextNode(head));
+    if (hd.childNodes.length) fig.appendChild(hd);
+    if (v.svg) { var d = el("div"); d.innerHTML = v.svg; fig.appendChild(d); }
+    else { var im = el("img"); im.src = v.src; im.alt = v.caption||head||""; im.loading="lazy"; fig.appendChild(im); }
+    if (v.caption) fig.appendChild(el("figcaption",null,v.caption));
+    box.appendChild(fig);
+  }
+  document.addEventListener("click", function(e){
+    var z = document.querySelector(".vis-zoom");
+    if (z) { z.remove(); return; }
+    var t = e.target.closest(".vis img, .vis svg");
+    if (!t) return;
+    var o = el("div","vis-zoom"); o.appendChild(t.cloneNode(true)); document.body.appendChild(o);
+  });
   function link(r){var a=el("a",null,r.label||r.url); a.href=r.url; a.target="_blank"; a.rel="noopener"; return a;}
 
   document.title = data.title || "待決策事項";
@@ -194,14 +279,30 @@ footer{color:var(--muted);font-size:12px;margin:24px 0}
     if (it.urgent) h.appendChild(el("span","tag urgent","急"));
     if (it.irreversible) h.appendChild(el("span","tag irrev","做了不能復原"));
     card.appendChild(h);
-    [["背景","background",""],["Claude 的建議","suggestion","sug"],["影響","impact",""]].forEach(function(f){
+    var cols = el("div","cols"), left = el("div","left"), vis = el("aside","vis");
+    vis.id = "vis-"+it.id;
+    cols.appendChild(left); cols.appendChild(vis); card.appendChild(cols);
+    var v3 = data.schema==="decision-page/v3";
+    [["問題描述","problem",""],[v3?"前因後果":"背景","background",""],["影響","impact",""]].forEach(function(f){
       if (!it[f[1]]) return;
-      var sec = el("div","sec"); sec.appendChild(el("b",null,f[0]));
-      var t = el("div","txt "+f[2],it[f[1]]); sec.appendChild(t); card.appendChild(sec);
+      var sec = el("div","sec "+f[1]); sec.appendChild(el("b",null,f[0]));
+      var t = el("div","txt "+f[2],it[f[1]]); sec.appendChild(t); left.appendChild(sec);
     });
+    (it.visuals||[]).slice().sort(function(a,b){ return (KIND_ORDER[a&&a.kind]??2)-(KIND_ORDER[b&&b.kind]??2); })
+      .forEach(function(v){ addVisual(vis, v, ""); });
+    (it.options||[]).forEach(function(o){
+      if (o.visual) addVisual(vis, o.visual, "選項 "+o.key+"："+o.label+(it.recommended===o.key?"（★ 建議）":""), it.recommended===o.key);
+    });
+    if (it.no_screenshot && vis.childNodes.length) vis.appendChild(el("div","noshot","沒有實際畫面截圖：" + it.no_screenshot));
     if (it.refs && it.refs.length){
       var rs = el("div","sec refs meta"); rs.append("參考：");
-      it.refs.forEach(function(r,i){ if(i) rs.append("、"); rs.appendChild(link(r)); }); card.appendChild(rs);
+      it.refs.forEach(function(r,i){ if(i) rs.append("、"); rs.appendChild(link(r)); }); left.appendChild(rs);
+    }
+    var recOpt = (it.options||[]).filter(function(o){return o.key===it.recommended;})[0];
+    if (recOpt || it.suggestion){
+      var rb = el("div","recbar", recOpt? "★ Claude 建議選 "+recOpt.key+"："+recOpt.label : "★ Claude 的建議");
+      if (it.suggestion) rb.appendChild(el("div","why","理由："+it.suggestion));
+      left.appendChild(rb);
     }
     var opts = el("div","opts");
     var custom = el("textarea","custom"); custom.placeholder="寫下你要的做法"; custom.value=s.custom||"";
@@ -217,12 +318,12 @@ footer{color:var(--muted);font-size:12px;margin:24px 0}
       lab.appendChild(r); lab.appendChild(body); opts.appendChild(lab);
       r.addEventListener("change", function(){ s.choice=o.key; refresh(); });
     });
-    card.appendChild(opts); card.appendChild(custom);
+    left.appendChild(opts); left.appendChild(custom);
     custom.addEventListener("input", function(){ s.custom=custom.value; save(); });
-    var nl = el("label","nl","備註（可空白）"); card.appendChild(nl);
+    var nl = el("label","nl","備註（可空白）"); left.appendChild(nl);
     var note = el("textarea"); note.placeholder="補充說明、條件、要 Claude 注意的事"; note.value=s.note||"";
     note.addEventListener("input", function(){ s.note=note.value; save(); });
-    card.appendChild(note);
+    left.appendChild(note);
     main.appendChild(card);
   });
   $("generalNote").value = state.general_note||"";
@@ -285,6 +386,7 @@ footer{color:var(--muted);font-size:12px;margin:24px 0}
         var status = !c ? "unanswered" : c==="_defer" ? "deferred" : c==="_info" ? "need_info" : c==="_custom" ? "custom" : "decided";
         return {
           id:it.id, title:it.title, status:status,
+          problem: it.problem||"",
           background: it.background||"",
           suggestion: it.suggestion||"",
           recommended: it.recommended||"",

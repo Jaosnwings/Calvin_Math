@@ -5,7 +5,8 @@
   python3 docs/prompt/check_prompt.py 計畫.prompt.json [更多.prompt.json ...]
 
 會檢查：必填欄位、prompt_id 格式、steps 的 id 不重複且 depends_on 指得到、
-plan 檔是否存在（相對於目前目錄，也就是 repo 根目錄）、有沒有疑似密碼或 token。
+plan 檔是否存在（相對於目前目錄，也就是 repo 根目錄）、有沒有疑似密碼或 token、
+prompt 與計畫 MD 有沒有簡體字（天條，Jason 2026-12-14：產出一律繁體中文）。
 只用標準函式庫。正本在 Jaosnwings/claude-workflow 的 prompt/。
 """
 import json
@@ -17,6 +18,23 @@ REQ = ("schema", "prompt_id", "title", "repo", "plan", "goal", "steps",
        "constraints", "acceptance", "deliverables", "stop_and_ask")
 LISTS = ("constraints", "acceptance", "deliverables", "stop_and_ask")
 SECRET = re.compile(r"(password|passwd|secret|token|api[_-]?key)\s*[:=]\s*\S{6,}", re.I)
+
+
+def simplified_hits(path):
+    """天條（2026-12-14）：產出一律繁體中文。用同層 ../lang/check_zh_hant.py 找簡體字。
+    回傳 (簡體字清單, 找不到檢查程式時的提醒)。"""
+    import importlib.util
+    import os
+    lang = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lang", "check_zh_hant.py")
+    if not os.path.exists(lang):
+        return [], "找不到 ../lang/check_zh_hant.py，沒檢查簡體字（重跑 sync.sh）"
+    sys.dont_write_bytecode = True  # 不在 docs/lang/ 留 __pycache__
+    spec = importlib.util.spec_from_file_location("check_zh_hant", lang)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    text = open(path, encoding="utf-8").read()
+    return sorted(set(c for line in text.split("\n") if mod.IGNORE_MARK not in line
+                      for c in line if c in mod.S2T)), None
 
 
 def check(path):
@@ -53,6 +71,14 @@ def check(path):
         err.append(f"找不到計畫檔 {plan}（請在 repo 根目錄執行）")
     if SECRET.search(json.dumps(p, ensure_ascii=False)):
         err.append("疑似含密碼或 token，請移除")
+    targets = [path] + ([plan] if plan and os.path.exists(plan) else [])
+    for t in targets:
+        bad, miss = simplified_hits(t)
+        if bad:
+            err.append(f"{t} 有簡體字 {''.join(bad)}，產出一律繁體中文（跑 docs/lang/check_zh_hant.py 看在哪一行）")
+        if miss:
+            print(f"⚠ {miss}")
+            break
     return err
 
 
