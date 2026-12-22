@@ -283,6 +283,25 @@
               "problem": {
                 "type": "string",
                 "description": "問題描述（v3 頁面匯出）"
+              },
+              "images": {
+                "type": "array",
+                "description": "Jason 貼上或上傳的圖（3.9 起）",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "data_url"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "data_url": {
+                      "type": "string",
+                      "description": "data:image/jpeg;base64,…（長邊縮到 1600px）"
+                    }
+                  }
+                }
               }
             }
           }
@@ -302,6 +321,25 @@
         "source_page": {
           "type": "string",
           "description": "來源頁面路徑（v2）"
+        },
+        "general_images": {
+          "type": "array",
+          "description": "Jason 貼上或上傳的圖（3.9 起）",
+          "items": {
+            "type": "object",
+            "required": [
+              "data_url"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "data_url": {
+                "type": "string",
+                "description": "data:image/jpeg;base64,…（長邊縮到 1600px）"
+              }
+            }
+          }
         }
       }
     },

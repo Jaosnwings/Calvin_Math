@@ -5,6 +5,8 @@
   python3 docs/decision/check_decision.py 頁面.html              # 只檢查頁面資料
   python3 docs/decision/check_decision.py 頁面.html 回覆.json    # 檢查回覆並印出摘要
   python3 docs/decision/check_decision.py 回覆.json              # 只讀回覆
+  python3 docs/decision/check_decision.py [頁面.html] 回覆.json --images 資料夾
+                                                               # 另把 Jason 附的圖存成檔（3.9 起）
 
 只用標準函式庫。正本在 Jaosnwings/claude-workflow 的 decision/，各專案 docs/decision/ 是複製。
 接受 v1、v2、v3 的頁面與 v1、v2 的回覆。
@@ -16,9 +18,13 @@ v3.2 起每張圖要標 kind，優先順序（Jason 2026-12-12）：
   2. 沒有截圖才用 svg（自己畫的示意圖）或 source（原始文件的截圖）
   題目沒有 screenshot 時，要寫 no_screenshot 說明為什麼截不到。
 只檢查頁面時這些算錯誤；連回覆一起檢查時只提醒（舊頁面照樣能讀回覆）。
+3.9 起（Jason 2026-12-22）：頁面每題與整體備註可貼上／上傳圖片，回覆多 items[].images、
+general_images（[{name, data_url}]）。摘要會列出張數；加 --images 資料夾 存成檔，Claude 要先看圖。
 3.3 起（天條，Jason 2026-12-14）：頁面有簡體字算錯誤，用 ../lang/check_zh_hant.py 檢查。
 """
+import base64
 import json
+import os
 import re
 import sys
 
@@ -160,11 +166,42 @@ def summary(a, page=None):
             print("    ⚠ 做了不能復原，動手前再確認時機與目標")
         if it.get("note"):
             print(f"    備註：{it['note']}")
+        if it.get("images"):
+            print(f"    附圖 {len(it['images'])} 張（加 --images 資料夾 存成檔再看）")
     if a.get("general_note"):
         print(f"整體備註：{a['general_note']}")
+    if a.get("general_images"):
+        print(f"整體附圖 {len(a['general_images'])} 張（加 --images 資料夾 存成檔再看）")
+
+
+def save_images(a, folder):
+    """把回覆裡的附圖（data URL）存成檔，回傳存下的路徑。"""
+    os.makedirs(folder, exist_ok=True)
+    out = []
+    groups = [(it.get("id", "item"), it.get("images") or []) for it in a.get("items", [])]
+    groups.append(("general", a.get("general_images") or []))
+    for gid, imgs in groups:
+        for n, img in enumerate(imgs, 1):
+            m = re.match(r"data:image/(\w+);base64,(.*)", (img or {}).get("data_url", ""), re.S)
+            if not m:
+                continue
+            ext = "jpg" if m.group(1) == "jpeg" else m.group(1)
+            path = os.path.join(folder, f"{gid}_{n}.{ext}")
+            with open(path, "wb") as f:
+                f.write(base64.b64decode(m.group(2)))
+            out.append(path)
+    return out
 
 
 def main(argv):
+    img_dir = None
+    if "--images" in argv:
+        i = argv.index("--images")
+        if i + 1 >= len(argv):
+            print(__doc__)
+            return 2
+        img_dir = argv[i + 1]
+        argv = argv[:i] + argv[i + 2:]
     if not argv or len(argv) > 2:
         print(__doc__)
         return 2
@@ -195,6 +232,9 @@ def main(argv):
         print("⚠", w)
     if answer and not errs:
         summary(answer, page)
+        if img_dir:
+            for p in save_images(answer, img_dir):
+                print(f"  存圖：{p}")
     elif page and not errs:
         print(f"✓ 頁面 {page['decision_id']} 檢查通過，共 {len(page['items'])} 項")
     return 1 if errs else 0
