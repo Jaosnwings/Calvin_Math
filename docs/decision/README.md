@@ -58,7 +58,12 @@
 3. **交給 Jason**：
    - claude.ai 專案 thread：放在 `/mnt/project-files/decisions/YYYYMMDD-簡述/`，附在回覆裡。
    - 筆電或其他本機 session：放在 repo 的 `docs/decision/pages/`，跟工作 branch 一起 push，在 issue／PR 留言附路徑。
-   - 回覆只寫一句「有 N 項等你決定」加頁面，不要在對話裡再列一次全部內容。
+   - **自動下載到筆電並用 Chrome 開啟（Jason 2026-12-22，硬性規定）**：每次交決策頁，都要把頁面存到筆電 LAPTOP-L5238TIU 的 `D:\Devin_project\decisions\<decision_id>\decision_<decision_id>.html`，並在筆電上用 Chrome 開好，Jason 不用自己找檔、下載。
+     - 筆電上的本機 session：直接寫檔，再執行 `Start-Process chrome "D:\Devin_project\decisions\<decision_id>\decision_<decision_id>.html"`（PowerShell）。
+     - 雲端 session（claude.ai thread、clawnest）：頁面先照上面放好（專案檔案或 push 到工作 branch），再透過 Remote Control（筆電 `D:\Devin_project` 資料夾）在筆電上下載到同一路徑並用 Chrome 開啟。有資料夾存取（直接寫檔到筆電）時可直接寫檔，開 Chrome 仍走 Remote Control。
+     - 這兩個動作（寫進 `D:\Devin_project\decisions\`、用 Chrome 開啟）Jason 已規定每次都做，等同他的同意，不用再問；其他筆電上的動作照原本規則。
+     - 筆電連不到（Remote Control 沒回應、沒開機）：照原本方式附檔，回覆裡用一句話說沒自動開啟的原因，不要卡住。
+   - 回覆只寫一句「有 N 項等你決定」加頁面（已在筆電 Chrome 開啟就註明），不要在對話裡再列一次全部內容。
 4. **Jason 填答**：開頁面逐項選擇、寫備註，按「匯出 JSON 給 Claude」下載 `decision_<id>_answer.json`（或按「複製 JSON」直接貼進對話）。填到一半關掉沒關係，瀏覽器會暫存；也能用「載入已存 JSON」改之前的答案。
 5. **Claude 讀回覆**：`python3 docs/decision/check_decision.py [頁面.html] answer.json` 印出摘要，再照下表動作：
 
