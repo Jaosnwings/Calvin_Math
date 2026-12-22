@@ -53,7 +53,7 @@
    - `impact` 影響：選了會怎樣、不選會怎樣、會動到哪些地方。
    - `options` 至少兩個選項，每個可附 `impact` 與 `action`；`recommended` 指向建議的選項。
    - 做了不能復原的事（寫入實機、部署正式機、刪資料、對外發訊息）標 `irreversible: true`；會擋生產或上線的標 `urgent: true`。
-   - 頁面固定提供「其他（自己寫）」「先不決定」「資訊不夠」三個選項、每項備註、整體備註，不用另外加。
+   - 頁面固定提供「其他（自己寫）」「先不決定」「資訊不夠」三個選項、每項備註、整體備註，以及每項與整體的「附圖」（貼上或上傳圖片，3.9 起），不用另外加。
 2. **跑檢查**：`python3 docs/decision/check_decision.py decision_xxx.html`，通過才交給 Jason。頁面一律繁體中文（天條，2026-12-14），有簡體字檢查會擋。
 3. **交給 Jason**：
    - claude.ai 專案 thread：放在 `/mnt/project-files/decisions/YYYYMMDD-簡述/`，附在回覆裡。
@@ -64,11 +64,12 @@
      - 這兩個動作（寫進 `D:\Devin_project\decisions\`、用 Chrome 開啟）Jason 已規定每次都做，等同他的同意，不用再問；其他筆電上的動作照原本規則。
      - 筆電連不到（Remote Control 沒回應、沒開機）：照原本方式附檔，回覆裡用一句話說沒自動開啟的原因，不要卡住。
    - 回覆只寫一句「有 N 項等你決定」加頁面（已在筆電 Chrome 開啟就註明），不要在對話裡再列一次全部內容。
-4. **Jason 填答**：開頁面逐項選擇、寫備註，按「匯出 JSON 給 Claude」下載 `decision_<id>_answer.json`（或按「複製 JSON」直接貼進對話）。填到一半關掉沒關係，瀏覽器會暫存；也能用「載入已存 JSON」改之前的答案。
+4. **Jason 填答**：開頁面逐項選擇、寫備註，需要時在「附圖」格按〔上傳圖片〕、拖圖進來，或點格子後按 Ctrl+V 貼上截圖（每格最多 8 張，長邊自動縮到 1600px）。按「匯出 JSON 給 Claude」下載 `decision_<id>_answer.json`（或按「複製 JSON」直接貼進對話）。填到一半關掉沒關係，瀏覽器會暫存；也能用「載入已存 JSON」改之前的答案。
 5. **Claude 讀回覆**：`python3 docs/decision/check_decision.py [頁面.html] answer.json` 印出摘要，再照下表動作：
 
 | `status` | Claude 怎麼做 |
 |---|---|
+| （附圖） | 回覆的 `items[].images`、`general_images` 是 Jason 附的圖（`{name, data_url}`），和備註一樣是他的說明。先跑 `check_decision.py 頁面.html 回覆.json --images 資料夾` 存成檔，讀過圖再動工 |
 | `decided` | 照 `choice_label`／`choice_action` 做，`note` 有條件就照條件 |
 | `custom` | 照 `custom` 的做法；讀不懂就再做一頁問清楚，不要猜 |
 | `deferred` | 不動，記在 issue 或計畫 MD，之後再問 |

@@ -88,6 +88,16 @@ footer{color:var(--muted);font-size:12px;margin:24px 0}
 .recbar{background:var(--rec-weak);color:var(--rec);border-radius:6px;padding:8px 12px;font-weight:600;margin-top:12px}
 .recbar .why{color:var(--ink);font-weight:normal;white-space:pre-wrap;margin-top:2px}
 .sec.problem .txt{font-size:16px}
+/* 3.9：每題與整體備註可貼上／上傳圖片 */
+.att{margin-top:6px;border:1px dashed var(--line);border-radius:6px;padding:8px;font-size:13px;color:var(--muted);outline:none}
+.att:focus,.att.over{border-color:var(--accent);background:var(--accent-weak)}
+.att .att-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.att .att-list{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.att .att-list:empty{display:none}
+.att figure{position:relative;margin:0;width:120px}
+.att figure img{display:block;width:120px;height:90px;object-fit:cover;border:1px solid var(--line);border-radius:4px;cursor:zoom-in;background:#fff}
+.att figure figcaption{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.att figure button{position:absolute;top:2px;right:2px;padding:0 6px;font-size:12px;line-height:18px;border-radius:9px}
 @media (max-width:900px){.item:has(.vis:not(:empty)) .cols{display:block}
   .vis{position:static;max-height:none;overflow:visible;border-left:0;padding-left:0;margin-top:12px}}
 @media (max-width:600px){h1{font-size:19px}.item{padding:12px}}
@@ -115,6 +125,7 @@ footer{color:var(--muted);font-size:12px;margin:24px 0}
   <div class="item">
     <h2>整體備註</h2>
     <textarea id="generalNote" placeholder="對整份決策的補充（可空白）"></textarea>
+    <div id="generalAtt"></div>
     <label class="nl" for="answeredBy">決策人</label>
     <input id="answeredBy" value="Jason" style="font:inherit;padding:6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)">
   </div>
@@ -224,6 +235,7 @@ footer{color:var(--muted);font-size:12px;margin:24px 0}
     "照每一項的 status 做：decided＝照 choice_label 做，note 有條件就照條件；custom＝照 custom 寫的做法，讀不懂就再出一頁決策頁問，不要猜；deferred＝先不動，記下來之後再問；need_info＝補資料後重出一頁（decision_id 加 -v2）；unanswered＝當成還沒決定，不動。",
     "irreversible 為 true 的項目（寫入實機、部署正式機、刪資料、對外發訊息）即使已決定，動手前仍要確認時機與目標正確。",
     "general_note 是對整份決策的補充，優先於各項的預設做法。",
+    "images／general_images 是 Jason 貼上或上傳的圖（data URL），和 note 一樣是他的說明，要先看：用 check_decision.py 加 --images 資料夾 把圖存成檔再讀。",
     "做完把結論寫回對應的 issue／PR 或計畫 MD（誰、何時、選什麼、備註），需要長期記的寫進專案記憶。"
   ].join("\n");
   var META_OPTS = [
@@ -256,6 +268,61 @@ footer{color:var(--muted);font-size:12px;margin:24px 0}
     if (!t) return;
     var o = el("div","vis-zoom"); o.appendChild(t.cloneNode(true)); document.body.appendChild(o);
   });
+  /* 3.9：貼上／上傳圖片。圖縮到長邊 1600px、轉 JPEG，存在填答裡一起匯出。 */
+  var IMG_MAX = 1600, IMG_LIMIT = 8;
+  function shrink(file){
+    return new Promise(function(ok, bad){
+      var fr = new FileReader();
+      fr.onerror = bad;
+      fr.onload = function(){
+        var im = new Image();
+        im.onerror = bad;
+        im.onload = function(){
+          var k = Math.min(1, IMG_MAX/Math.max(im.width, im.height));
+          var c = document.createElement("canvas"); c.width = Math.round(im.width*k); c.height = Math.round(im.height*k);
+          var g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0,0,c.width,c.height); g.drawImage(im,0,0,c.width,c.height);
+          ok(c.toDataURL("image/jpeg", 0.85));
+        };
+        im.src = fr.result;
+      };
+      fr.readAsDataURL(file);
+    });
+  }
+  function attachBox(host, list){
+    var box = el("div","att"); box.tabIndex = 0;
+    var bar = el("div","att-bar");
+    var pick = el("button",null,"上傳圖片"); pick.type = "button";
+    var inp = el("input"); inp.type = "file"; inp.accept = "image/*"; inp.multiple = true; inp.hidden = true;
+    bar.appendChild(pick); bar.appendChild(el("span",null,"或點這一格後按 Ctrl+V 貼上截圖，也可把圖拖進來（最多 "+IMG_LIMIT+" 張）"));
+    var lst = el("div","att-list");
+    box.appendChild(bar); box.appendChild(inp); box.appendChild(lst); host.appendChild(box);
+    function draw(){
+      lst.textContent = "";
+      list.forEach(function(x, i){
+        var f = el("figure"), im = el("img"); im.src = x.data_url; im.alt = x.name;
+        im.addEventListener("click", function(e){ e.stopPropagation(); var o=el("div","vis-zoom"); var b=el("img"); b.src=x.data_url; o.appendChild(b); document.body.appendChild(o); });
+        var del = el("button",null,"✕"); del.type = "button"; del.title = "移除這張";
+        del.addEventListener("click", function(){ list.splice(i,1); draw(); save(); });
+        f.appendChild(im); f.appendChild(del); f.appendChild(el("figcaption",null,x.name)); lst.appendChild(f);
+      });
+    }
+    function add(files){
+      files = Array.prototype.filter.call(files||[], function(f){ return f && /^image\//.test(f.type); });
+      if (!files.length) return;
+      if (list.length + files.length > IMG_LIMIT){ toast("每格最多 "+IMG_LIMIT+" 張"); files = files.slice(0, Math.max(0, IMG_LIMIT-list.length)); }
+      Promise.all(files.map(function(f){ return shrink(f).then(function(d){ return {name: f.name && f.name!=="image.png" ? f.name : "貼上的圖 "+(list.length+1)+".jpg", data_url: d}; }); }))
+        .then(function(arr){ arr.forEach(function(x){ list.push(x); }); draw(); save(); toast("已加入 "+arr.length+" 張圖"); })
+        .catch(function(){ toast("這張圖讀不到"); });
+    }
+    pick.addEventListener("click", function(){ inp.click(); });
+    inp.addEventListener("change", function(){ add(this.files); this.value = ""; });
+    box.addEventListener("paste", function(e){ var fs = []; Array.prototype.forEach.call((e.clipboardData||{}).items||[], function(it){ if (it.kind==="file"){ var f = it.getAsFile(); if (f) fs.push(f); } }); if (fs.length){ e.preventDefault(); add(fs); } });
+    box.addEventListener("dragover", function(e){ e.preventDefault(); box.classList.add("over"); });
+    box.addEventListener("dragleave", function(){ box.classList.remove("over"); });
+    box.addEventListener("drop", function(e){ e.preventDefault(); box.classList.remove("over"); add(e.dataTransfer.files); });
+    draw();
+    return box;
+  }
   function link(r){var a=el("a",null,r.label||r.url); a.href=r.url; a.target="_blank"; a.rel="noopener"; return a;}
 
   document.title = data.title || "待決策事項";
@@ -268,12 +335,13 @@ footer{color:var(--muted);font-size:12px;margin:24px 0}
   $("fname").textContent = fname;
   if (data.return_to) $("fname").parentNode.append(" 回傳方式：" + data.return_to + "。");
 
-  var state = {items:{}, general_note:"", answered_by:"Jason"};
+  var state = {items:{}, general_note:"", general_images:[], answered_by:"Jason"};
   try { var saved = localStorage.getItem(KEY); if (saved) applyAnswer(JSON.parse(saved), true); } catch(e){}
 
   var main = $("items");
   data.items.forEach(function(it){
     var s = state.items[it.id] || (state.items[it.id] = {choice:"", custom:"", note:""});
+    if (!Array.isArray(s.images)) s.images = [];
     var card = el("section","item"); card.id = "item-"+it.id;
     var h = el("h2"); h.appendChild(el("span",null,it.id+"　"+it.title));
     if (it.urgent) h.appendChild(el("span","tag urgent","急"));
@@ -324,8 +392,13 @@ footer{color:var(--muted);font-size:12px;margin:24px 0}
     var note = el("textarea"); note.placeholder="補充說明、條件、要 Claude 注意的事"; note.value=s.note||"";
     note.addEventListener("input", function(){ s.note=note.value; save(); });
     left.appendChild(note);
+    left.appendChild(el("label","nl","附圖（可空白）：貼上或上傳截圖、照片"));
+    attachBox(left, s.images);
     main.appendChild(card);
   });
+  if (!Array.isArray(state.general_images)) state.general_images = [];
+  $("generalAtt").appendChild(el("label","nl","整體附圖（可空白）"));
+  attachBox($("generalAtt"), state.general_images);
   $("generalNote").value = state.general_note||"";
   $("answeredBy").value = state.answered_by||"Jason";
   $("generalNote").addEventListener("input", function(){ state.general_note=this.value; save(); });
@@ -344,7 +417,8 @@ footer{color:var(--muted);font-size:12px;margin:24px 0}
     $("prog").style.width = (data.items.length? done*100/data.items.length:0)+"%";
     save();
   }
-  function save(){ try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} }
+  var warnedQuota = false;
+  function save(){ try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){ if(!warnedQuota){ warnedQuota=true; toast("圖片太多，瀏覽器暫存放不下；匯出 JSON 不受影響，關頁前請先匯出"); } } }
 
   function applyAnswer(a, fromStorage){
     if (!a) return;
@@ -355,9 +429,10 @@ footer{color:var(--muted);font-size:12px;margin:24px 0}
     var back = {custom:"_custom", deferred:"_defer", need_info:"_info"};
     list.forEach(function(x){
       var c = x.choice || back[x.status] || "";
-      state.items[x.id] = {choice:c, custom:x.custom||"", note:x.note||""};
+      state.items[x.id] = {choice:c, custom:x.custom||"", note:x.note||"", images:Array.isArray(x.images)? x.images : []};
     });
     state.general_note = a.general_note||"";
+    state.general_images = Array.isArray(a.general_images)? a.general_images : [];
     state.answered_by = a.answered_by||"Jason";
   }
 
@@ -380,6 +455,7 @@ footer{color:var(--muted);font-size:12px;margin:24px 0}
       answered_by:state.answered_by||"Jason",
       answered_at:tzIso(new Date()),
       general_note:state.general_note||"",
+      general_images:state.general_images||[],
       items:data.items.map(function(it){
         var s=state.items[it.id]||{}, c=s.choice||"";
         var opt=(it.options||[]).filter(function(o){return o.key===c;})[0];
@@ -397,7 +473,8 @@ footer{color:var(--muted);font-size:12px;margin:24px 0}
           choice_action: opt? (opt.action||"") : "",
           followed_recommendation: status==="decided" && c===it.recommended,
           custom: status==="custom"? (s.custom||"") : "",
-          note: s.note||""
+          note: s.note||"",
+          images: s.images||[]
         };
       })
     };

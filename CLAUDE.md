@@ -102,7 +102,7 @@ uv run python tools/stats.py
 ## 共用工作規則（自動同步）
 
 <!-- claude-workflow:start -->
-<!-- 版本 3.8.0 -->
+<!-- 版本 3.9.0 -->
 > 這一節由 [claude-workflow](https://github.com/Jaosnwings/claude-workflow) 自動更新，不要在這裡改，會被蓋掉。專案自己的規定寫在標記之外；其他各節有更具體的規定時，照那一節做。
 
 格式正本在 [Jaosnwings/claude-workflow](https://github.com/Jaosnwings/claude-workflow)。本 repo 的 `docs/decision/`、`docs/prompt/`、`docs/rules/`、`docs/lang/`、`docs/plans/_TEMPLATE*` 是複製（版本見 `docs/decision/VERSION`），不要在這裡改範本，改正本再同步。
