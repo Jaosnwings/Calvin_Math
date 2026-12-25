@@ -1630,6 +1630,67 @@ def r9(rng, i):
     return solve_item(f"{poly([(a, 'x'), (b, '')])} = {num(r)}", s)
 
 
+# ================================================================ 三天複習（2026-12-25～27，一天一張；純應用題 7 題、計算混應用 10 題）
+def _pick(gen, i, pred=lambda it: True):
+    """用 gen 出題，直到符合 pred（指定賺賠、時間差、第幾次較大等）。"""
+    def f(rng):
+        while True:
+            it = gen(rng, i)
+            if pred(it):
+                return it
+    return f
+
+
+def _old(q, ans, eq_tex, s):
+    """舊錯題重現：題目固定。"""
+    return lambda rng: dict(q=q, ans=ans, work="舊錯題", check=("eq", eq_tex, "x", Fr(s)), wide=True)
+
+
+def _has(*ws):
+    return lambda it: all(w in it["q"] for w in ws)
+
+
+_GAIN, _LOSS = _has("賺"), _has("賠")
+_CUT1 = lambda it: it["ans"].startswith("第一次較大")   # noqa: E731
+_CUT2 = lambda it: it["ans"].startswith("第二次較大")   # noqa: E731
+
+_T = {
+    # 第 1 天：帶步驟，先找誰大
+    "T1": ("建議 30 分鐘。先寫哪一個量比較大，用「大減小等於差」列式，再求解：", [
+        _pick(r7, 0, _GAIN), _pick(r7, 2, _LOSS), _pick(r8, 0, _CUT1), _pick(r8, 4), _pick(r8, 2),
+        _pick(r7, 3, _LOSS), _pick(r8, 3, _CUT2)]),
+    # 第 2 天：計算 5 題＋應用 5 題，(1)(2)(6)(7) 是舊錯題
+    "T2": ("建議 35 分鐘。(1)–(5) 解方程式；(6)–(10) 列方程式並求解：", [
+        _old("$-3x - 2 = -8$", "$x = 2$", "-3x - 2 = -8", 2),
+        _old("$\\dfrac{2}{3}x = 4$", "$x = 6$", "\\dfrac{2}{3}x = 4", 6),
+        _pick(r9, 4, _has("-\\dfrac")), _pick(r5, 1), _pick(r5, 0),
+        _old("手錶的成本是 $x$ 元，加四成當定價，再按定價打六五折賣出，結果賠 225 元。",
+             "$x - 0.91x = 225$，成本 2500 元", "x - 0.91x = 225", 2500),
+        _old("正方形紙片的邊長是 $x$ 公分，先剪去寬 6 公分的長條，再從剩下的長方形沿平行短邊的方向剪下寬 7 公分的長條，"
+             "第一次的面積比第二次多 26 平方公分。",
+             "$6x - 7(x - 6) = 26$，$x = 16$", "6x - 7(x - 6) = 26", 16),
+        _pick(r8, 2), _pick(r8, 7), _pick(r7, 4, _GAIN)]),
+    # 第 3 天：驗收，題目用完整敘述、沒有提示、題型打散
+    "T3": ("建議 30 分鐘。不看舊卷，寫出設 $x$、方程式、答案和單位，再代回檢查：", [
+        _pick(w6, 0), _pick(w3, 4, _LOSS), _pick(w4, 5), _pick(w2, 2), _pick(w7, 2, _has("第一次剪下的長條面積比第二次多")),
+        _pick(w3, 1, _GAIN), _pick(w5, 2, lambda it: 3 <= it["check"][3])]),
+}
+
+
+def _day(code):
+    def gen(rng, i):
+        head, rows = _T[code]
+        it = dict(rows[i % len(rows)](rng))
+        q = it["q"]
+        k = q.find("：")
+        if 0 < k < 40 and (q[:k].startswith("解下列") or q[: k + 1] in (_ONE_ANS, _CMP)):
+            q = q[k + 1:]                 # 換成這一天的共同指示語
+        it.update(q=head + q, wide=True)
+        return it
+    gen.__name__ = code.lower()
+    return gen
+
+
 GEN = {
     "WM": wm,
     "W1": w1, "W2": w2, "W3": w3, "W4": w4, "W5": w5, "W6": w6, "W7": w7,
@@ -1641,6 +1702,7 @@ GEN = {
     "E8": e8, "E9": e9, "E10": e10,
     "E11": e11, "E12": e12, "E13": e13, "R4": r4,
     "R5": r5, "R6": r6, "R7": r7, "R8": r8, "R9": r9,
+    "T1": _day("T1"), "T2": _day("T2"), "T3": _day("T3"),
     "X1": _mix("X1"), "X2": _mix("X2"), "X3": _mix("X3"), "X4": _mix("X4"),
 }
 
@@ -1721,6 +1783,7 @@ def verify(item) -> None:
 
 # 練習卷（每種題型一張 B5、10 題）：名稱 → (輸出檔名, 題型清單)
 SHEETS = {
+    "三天複習": ("三天複習_2026-12-25至27", ["T1", "T2", "T3"]),
     "P146-147": ("3-1_代數式的化簡_P146-147", ["M1", "M2", "M3", "M4", "M5", "M6", "M7"]),
     "P155-156": ("3-2_列式_P155-156", [f"L{k}" for k in range(1, 11)]),
     "P49-51": ("3-1_代數式的化簡_P49-51", [f"S{k}" for k in range(1, 15)]),
