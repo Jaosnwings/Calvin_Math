@@ -5,7 +5,7 @@ L1–L10：3-2 一元一次方程式的列式（P.155–156，類型 1–3、回
 S1–S14：3-1 代數式的化簡（P.49–51 基礎題、精熟題）
 E8–E10：3-2 一元一次方程式的解法（P.159 例題 8–10，移項法則）
 E11–E13：3-2 含分數的方程式、特殊型、代入與應用（P.160 類型 11–13）
-R1–R6：錯題補救專練（依 Calvin 2026-12-06、12-08、12-12、12-14 的錯因設計）
+R1–R9：錯題補救專練（依 Calvin 2026-12-06、12-08、12-12、12-14、12-25 的錯因設計）
 
 每個題型函式 gen(rng, i) 回傳一題（i 為本組第幾題，從 0 起，用來輪流套用不同敘述）：
   q      題目（中文 + $數學$）
@@ -1534,6 +1534,102 @@ def wm(rng, i):
     return GEN[f"W{i % 7 + 1}"](rng, rng.randrange(60))
 
 
+# ================================================================ 補救：比較關係（2026-12-25）
+_ONE_ANS = "依序寫出定價、售價、哪一個比較大，再列方程式並求成本："
+
+
+def r7(rng, i):
+    """成本、定價、售價先分三步寫，再判斷賺賠列式（Calvin 2026-12-25 W3 五次錯四次）。賺賠各半、順序打散。"""
+    gain = i % 10 in (0, 1, 4, 6, 9)
+    item = ["外套", "書包", "手錶", "球鞋", "電風扇"][i % 5]
+    while True:
+        k, d = rng.randint(2, 6), rng.choice(list(_DISC))
+        m = Fr(10 + k, 10)
+        sell = m * Fr(d, 100)
+        c = rng.randrange(200, 3001, 100)
+        diff = c * (sell - 1)
+        if (diff > 0) == gain and diff.denominator == 1 and abs(diff) >= 10 and 1000 % sell.denominator == 0:
+            break
+    P_ = abs(int(diff))
+    st = f"{float(sell):.3f}".rstrip("0").rstrip(".")
+    eq_tex = f"{st}x - x = {P_}" if gain else f"x - {st}x = {P_}"
+    q = (f"{_ONE_ANS}{item}的成本是 $x$ 元，加{_ZH[k]}成當定價，再按定價打{_DISC[d]}賣出，"
+         f"結果{'賺' if gain else '賠'} {P_} 元。")
+    big = "售價" if gain else "成本"
+    return dict(q=q, ans=f"定價 ${_d(m)}x$，售價 ${st}x$，{big}較大；${eq_tex}$，成本 {c} 元", work="",
+                check=("eq", eq_tex, "x", c), wide=True)
+
+
+_CMP = "先寫出哪一個量比較大，再列方程式並求 $x$："
+
+
+def r8(rng, i):
+    """比較關係的列式：大 − 小 = 差。剪長條、多買打折、時間差輪流出（Calvin 2026-12-25 W7、W6 與 12-14 L7）。"""
+    kind = i % 3
+    if kind == 0:                                   # 剪長條：第一次多／第二次多
+        while True:
+            a = rng.randint(2, 6)
+            b, x = rng.randint(a + 1, 10), rng.randint(12, 30)
+            k = a * x - b * (x - a)
+            if k != 0 and (k > 0) == (i % 2 == 0) and abs(k) <= 60:
+                break
+        big = "第一次" if k > 0 else "第二次"
+        small = "第二次" if k > 0 else "第一次"
+        rel = f"{big}的面積比{small}多" if rng.random() < 0.5 else f"{small}的面積比{big}少"
+        q = (f"正方形紙片的邊長是 $x$ 公分，先剪去寬 {a} 公分的長條，再從剩下的長方形沿平行短邊的方向剪下寬 {b} 公分的長條，"
+             f"{rel} {abs(k)} 平方公分。")
+        eq_tex = f"{a}x - {b}(x - {a}) = {k}" if k > 0 else f"{b}(x - {a}) - {a}x = {-k}"
+        bigtxt = f"{big}較大"
+    elif kind == 1:                                 # 多買 m 個打折，反而便宜
+        thing, u, _, p = _W6[(i // 3) % len(_W6)]
+        while True:
+            d, m, x = rng.choice([90, 80, 85, 75]), rng.randint(1, 2), rng.randint(6, 30)
+            c = p * x - p * (x + m) * Fr(d, 100)
+            if c.denominator == 1 and c >= 10:
+                break
+        q = f"{thing} 1 {u} {p} 元，原本要買 $x$ {u}；如果多買 {m} {u}就全部打{_DISC[d]}，總價反而比原本便宜 {c} 元。"
+        eq_tex = f"{p}x - {p}(x + {m}) \\times {_d(Fr(d, 100))} = {c}"
+        bigtxt = "原價較大"
+    else:                                           # 時間差：慢的花的時間多
+        a, b = rng.choice([(200, 50), (150, 60), (120, 80), (150, 100), (180, 60)])
+        L = a * b // gcd(a, b)
+        while True:
+            x = L * rng.randint(1, 4)
+            t = Fr(x, b) - Fr(x, a)
+            if t.denominator == 1:
+                break
+        rel = f"走路比跑步多花 {t} 分鐘" if rng.random() < 0.5 else f"跑步比走路少花 {t} 分鐘"
+        q = f"家到公園的路長 $x$ 公尺，跑步去每分鐘 {a} 公尺，走路回來每分鐘 {b} 公尺，{rel}。"
+        eq_tex = f"\\dfrac{{x}}{{{b}}} - \\dfrac{{x}}{{{a}}} = {t}"
+        bigtxt = "走路時間較大"
+    return dict(q=_CMP + q, ans=f"{bigtxt}；${eq_tex}$，$x = {x}$", work="", check=("eq", eq_tex, "x", x), wide=True)
+
+
+def r9(rng, i):
+    """最後一步：把 x 的係數化成 1（Calvin 2026-12-25 E13 (6)(8) 兩份都錯在 −3x=−6、2/3 x=4 這一步）。"""
+    kind = i % 5
+    while True:
+        s = nz(rng, -12, 12)
+        if abs(s) < 2:
+            continue
+        if kind == 0:                               # −3x = −6
+            a = Fr(-rng.randint(2, 9))
+            b = 0
+        elif kind in (1, 3):                        # 2/3 x = 4、−3/4 x = 6
+            n, m = rng.choice([(2, 3), (3, 4), (3, 2), (4, 3), (2, 5), (5, 2), (4, 5), (5, 3)])
+            a = Fr(n, m) * (1 if kind == 1 else -1)
+            b = 0
+        elif kind == 2:                             # −3x − 2 = −8
+            a, b = Fr(-rng.randint(2, 7)), nz(rng, -9, 9)
+        else:                                       # 2/3 x − 1 = 3
+            n, m = rng.choice([(2, 3), (3, 4), (3, 2), (2, 5), (4, 3)])
+            a, b = Fr(n, m) * rng.choice([1, -1]), nz(rng, -6, 6)
+        r = a * s + b
+        if r.denominator == 1 and r != 0 and (a * s).denominator == 1:
+            break
+    return solve_item(f"{poly([(a, 'x'), (b, '')])} = {num(r)}", s)
+
+
 GEN = {
     "WM": wm,
     "W1": w1, "W2": w2, "W3": w3, "W4": w4, "W5": w5, "W6": w6, "W7": w7,
@@ -1544,7 +1640,7 @@ GEN = {
     "R1": r1, "R2": r2, "R3": r3,
     "E8": e8, "E9": e9, "E10": e10,
     "E11": e11, "E12": e12, "E13": e13, "R4": r4,
-    "R5": r5, "R6": r6,
+    "R5": r5, "R6": r6, "R7": r7, "R8": r8, "R9": r9,
     "X1": _mix("X1"), "X2": _mix("X2"), "X3": _mix("X3"), "X4": _mix("X4"),
 }
 
