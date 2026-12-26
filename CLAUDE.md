@@ -102,7 +102,7 @@ uv run python tools/stats.py
 
 ## 自然（2026-12-26 Jason 指定）
 - 自然的東西存在 `science/<段考>/`：`課本照片/`（檔名是課本頁碼）、`講義/`、`練習卷/`、`README.md`（段考範圍、精華重點、複習計畫）。目前是 `science/第三次段考/`（康軒版國一上生物第 4–6 章）。
-- 精華講義＋短卷：`uv run python tools/make_science_notes.py science/第三次段考/講義/第1週.yaml`。一天一張正反面：正面上半頁講義、下半頁挖空加詞庫（沿虛線往後摺），背面短卷（每題讀前、讀後各答一次，前 3 題是舊題），解答在最後。做法依 `docs/roundtable/2026-12-26_自然提分/01_roundtable.md`。
+- 精華講義＋短卷：`uv run python tools/make_science_notes.py science/第三次段考/講義/第1週.yaml`。一天一張 B5 正反面：正面上半頁是**圖解講義**（重點標在圖上，由圖去記內容；2026-12-26 Jason 指定要圖文並茂）、下半頁是同一張圖的填空版加詞庫（沿虛線往後摺），背面短卷（每題讀前、讀後各答一次，前 3 題是舊題），解答與文字重點整理在最後。圖在 `tools/science_note_figs.py`（自繪灰階），YAML 每天用「圖」指定；新的一節要先畫圖。做法依 `docs/roundtable/2026-12-26_自然提分/01_roundtable.md`。
 - 練習卷：`uv run python tools/make_science.py <yaml>`，一張 10 題，圖在 `tools/science_figs.py`（自繪灰階示意圖）。
 - 內容一律以課本照片為準；沒有照片的頁不出題。
 
