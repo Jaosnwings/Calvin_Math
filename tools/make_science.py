@@ -130,6 +130,8 @@ def answer_page(book, data):
         x, y = M, y - 0.25
         for i, it in enumerate(s["題目"], 1):
             a = it["answer"] if isinstance(it["answer"], str) else "、".join(it["answer"])
+            if it.get("options"):                              # 選擇題：代號後面印出選項文字，免得看錯
+                a = f"{a} {it['options']['ABCD'.index(a)]}"
             text = f"({i}) {a}"
             w = text_width(text, size)
             if x > M and x + w > M + usable:

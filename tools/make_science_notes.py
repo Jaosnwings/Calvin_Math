@@ -5,7 +5,7 @@
 一天一張紙、正反兩面（2026-12-26 圓桌裁決 N4–N7；同日 Jason 指定講義要圖文並茂、由圖去記內容）：
   正面＝上半頁圖解講義（重點標在圖上，關鍵字粗體）、下半頁同一張圖的填空版（關鍵字變底線，附詞庫），
         沿中間虛線往後摺就蓋住上面的圖。圖在 tools/science_note_figs.py，YAML 每天用「圖」指定。
-  背面＝短卷：選擇題，每題「讀前、讀後」各答一次；前幾題是舊題。
+  背面＝短卷：選擇題，一題一個括號（2026-12-26 Jason：不要「前、後」兩個括號）；前幾題是舊題。
 解答頁與「文字重點整理」（YAML 的重點全文）放在 PDF 最後。輸出前檢查題數、選項、答案、圖上的關鍵字；放不下就中止。
 """
 from __future__ import annotations
@@ -133,7 +133,7 @@ def notes_page(book, data, d):
     header(fig, data, d)
     T(fig, M, H - 0.9, f"第 {d['天']} 天　{d['節']}　圖解講義", size=13, bold=True)
     T(fig, W - M, H - 0.9, "日期：＿＿＿＿", size=9, ha="right")
-    T(fig, M, H - 1.13, f"先做背面的「讀前」→ 看這張圖，對照課本 {d['頁']} 的{d['看圖']} → 往後摺，看圖填空 → 做背面的「讀後」",
+    T(fig, M, H - 1.13, f"看這張圖，對照課本 {d['頁']} 的{d['看圖']} → 沿虛線往後摺，看圖填空 → 翻回來對答案 → 做背面的短卷",
       size=8, color=GRAY)
     draw(Pen(fig, H - 1.24 - FH, False))
 
@@ -184,19 +184,14 @@ def quiz_page(book, data, d):
     fig = b5.new_page()
     header(fig, data, d)
     T(fig, M, H - 0.9, f"第 {d['天']} 天　{d['節']}　短卷", size=13, bold=True)
-    T(fig, W - M, H - 0.9, f"讀前：＿＿ / {len(qs)}　　讀後：＿＿ / {len(qs)}", size=10, ha="right")
-    T(fig, M, H - 1.13, "每題答兩次：看圖解講義之前先猜，寫在「前」；看完圖、填完空再答一次，寫在「後」。猜的打「？」。",
+    T(fig, W - M, H - 0.9, f"日期：＿＿＿＿　　得分：＿＿ / {len(qs)}", size=10, ha="right")
+    T(fig, M, H - 1.13, "看完正面的圖、填完空再做。答案寫在括號裡，猜的在題號旁打「？」。做完用紅筆對答案，錯的不要塗掉。",
       size=8.5, color=GRAY)
     size, width = 10.5, W - 2 * M - 0.36
     lead = size / 72 * 1.62
     blocks = []
     for it in qs:
         rows = layout(it, size, width)
-        rows[0][0] = (0, rows[0][0][1].replace("（　　）", "前（　　）後（　　）　", 1))
-        if text_width(rows[0][0][1], size) > width:          # 加了「前、後」之後第一行太長就重排
-            it2 = dict(it, q="前（　　）後（　　）　" + it["q"])
-            rows = layout(it2, size, width)
-            rows[0][0] = (0, rows[0][0][1].replace("（　　）前", "前", 1))
         blocks.append(rows)
     heads = ([("複習前幾天的", len(d["舊題"]))] if d["舊題"] else []) + [("今天這一節", len(d["新題"]))]
     top, bottom = H - 1.3, 0.6
@@ -234,8 +229,14 @@ def answer_page(book, data):
         T(fig, M, y, f"第 {d['天']} 天　{d['節']}", size=10, bold=True)
         T(fig, M + 2.4, y, f"課本 {d['頁']}", size=8, color=GRAY)
         y -= 0.25
-        ans = "　".join(f"({i}) {it['answer']}" for i, it in enumerate(d["舊題"] + d["新題"], 1))
-        T(fig, M, y, ans, size=10)
+        x = M
+        for i, it in enumerate(d["舊題"] + d["新題"], 1):          # 代號後面印出選項文字，免得看錯行
+            text = f"({i}) {it['answer']} {it['options']['ABCD'.index(it['answer'])]}"
+            w = text_width(text, 9.5)
+            if x > M and x + w > W - M:
+                x, y = M, y - 0.23
+            T(fig, x, y, text, size=9.5)
+            x += w + 0.25
     b5.footer(fig, "Calvin 複習｜解答", book.n + 1)
     book.add(fig)
 
