@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>自然第三次段考複習計畫</title>
+<meta name="claude:search" content="國一自然（生物第 4 到 6 章）段考複習計畫的一頁報告。上半部分析孩子目前的學習狀況與依據，下半部是兩週的每日安排、每天一張紙的做法、怎麼判斷有沒有效，以及計畫本身的弱點和需要家長回答的問題。版面是白底、深綠標題的閱讀型長頁，含一張分數比較圖、排程表和講義樣張。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700&display=swap" rel="stylesheet">
+<style>
+/* 版面：單欄閱讀頁，最寬 860px；每節一個標題，重點用左側色條的方塊，排程用表格。 */
+:root {
+  --bg: #f6f8f5;
+  --panel: #ffffff;
+  --ink: #1d2a24;
+  --muted: #5b6b63;
+  --line: #d5ddd7;
+  --accent: #1f6b4f;
+  --accent-soft: #e2f0e9;
+  --warn: #a35a00;
+  --warn-soft: #fbefdc;
+  --bad: #a3322b;
+  --font-display: "Noto Serif TC", "Songti TC", "PMingLiU", serif;
+  --font-body: "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #131a17; --panel: #1b2420; --ink: #e6ede9; --muted: #9db0a6; --line: #33423b;
+    --accent: #6fc8a3; --accent-soft: #1f3a2f; --warn: #e8b160; --warn-soft: #3a2c14; --bad: #ee8f87;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #131a17; --panel: #1b2420; --ink: #e6ede9; --muted: #9db0a6; --line: #33423b;
+  --accent: #6fc8a3; --accent-soft: #1f3a2f; --warn: #e8b160; --warn-soft: #3a2c14; --bad: #ee8f87;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 16px; line-height: 1.75; }
+main { max-width: 860px; margin: 0 auto; padding: 28px 18px 64px; display: flex; flex-direction: column; gap: 28px; }
+header p.kicker { margin: 0; color: var(--muted); font-size: 14px; }
+h1 { font-family: var(--font-display); font-size: 30px; line-height: 1.3; margin: 4px 0 10px; text-wrap: balance; }
+h2 { font-family: var(--font-display); font-size: 22px; line-height: 1.35; margin: 0 0 12px; color: var(--accent); text-wrap: balance; }
+h3 { font-size: 16.5px; margin: 0 0 4px; }
+p { margin: 0 0 10px; max-width: 42em; }
+section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 22px 22px 16px; }
+.summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+.summary div { background: var(--panel); border: 1px solid var(--line); border-top: 4px solid var(--accent); border-radius: 8px; padding: 12px 14px; }
+.summary b { display: block; font-size: 15px; color: var(--accent); }
+.summary span { font-size: 15px; }
+.cards { display: flex; flex-direction: column; gap: 12px; }
+.card { border-left: 4px solid var(--accent); background: var(--accent-soft); border-radius: 0 8px 8px 0; padding: 12px 14px 6px; }
+.card.warn { border-left-color: var(--warn); background: var(--warn-soft); }
+.card p { max-width: none; }
+.tag { display: inline-block; font-size: 12.5px; font-weight: 700; padding: 0 8px; border-radius: 999px; border: 1px solid currentColor; margin-right: 6px; vertical-align: 2px; }
+.tag.fact { color: var(--accent); }
+.tag.guess { color: var(--warn); }
+.evidence { font-size: 14.5px; color: var(--muted); }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 15px; font-variant-numeric: tabular-nums; }
+th, td { border-bottom: 1px solid var(--line); padding: 7px 8px; text-align: left; vertical-align: top; }
+th { color: var(--muted); font-weight: 500; font-size: 13.5px; white-space: nowrap; }
+td.day { white-space: nowrap; }
+.pill { display: inline-block; font-size: 12.5px; padding: 0 8px; border-radius: 999px; white-space: nowrap; font-weight: 500; }
+.pill.ok { background: var(--accent-soft); color: var(--accent); }
+.pill.miss { background: var(--warn-soft); color: var(--warn); }
+.pill.rest { background: transparent; color: var(--muted); border: 1px solid var(--line); }
+ol, ul { margin: 0 0 10px; padding-left: 1.4em; }
+li { margin-bottom: 4px; }
+.two { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 20px; align-items: start; }
+@media (max-width: 640px) { .two { grid-template-columns: 1fr; } h1 { font-size: 25px; } section { padding: 18px 14px 10px; } }
+figure { margin: 0; }
+figure img { max-width: 100%; border: 1px solid var(--line); border-radius: 6px; display: block; background: #fff; }
+figcaption { font-size: 13.5px; color: var(--muted); margin-top: 6px; }
+.chart text { font-family: var(--font-body); fill: var(--ink); font-size: 13px; }
+.chart .m { fill: var(--muted); font-size: 12px; }
+.ask li { margin-bottom: 8px; }
+.ask b { color: var(--accent); }
+footer { color: var(--muted); font-size: 13.5px; }
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <p class="kicker">國一上 自然（康軒版生物）　第三次段考　｜　2026-12-26 整理</p>
+  <h1>自然段考複習計畫，和孩子目前的狀況</h1>
+  <p>這一頁讓你判斷計畫合不合理。先講我對孩子狀況的判斷和依據，再講計畫，最後列出計畫自己的弱點和要請你回答的事。</p>
+</header>
+
+<div class="summary">
+  <div><b>狀況判斷</b><span>20–30 分接近用猜的分數。問題在「上課沒有學進去」，還沒到「複習方法不對」那一步。</span></div>
+  <div><b>計畫的核心</b><span>一天一張 B5、15–20 分鐘，用圖記內容。先求每天有做，再求分數。</span></div>
+  <div><b>目標</b><span>兩週裡至少 10 天有做，段考約 50 分。60 分算超標。</span></div>
+</div>
+
+<section>
+  <h2>一、孩子目前的狀況</h2>
+  <p>我沒有見過孩子，下面是從你說的事和他這三週的數學卷推出來的。每一點都標了是「事實」還是「推測」。</p>
+
+  <div class="two">
+    <div class="cards">
+      <div class="card">
+        <h3>1. 這個分數代表「沒學到」，還談不上「學不好」</h3>
+        <p>段考自然多半是四選一的選擇題，全部用猜的，平均就有 25 分。他考 20–30 分，等於整份卷子幾乎沒有一題是真的會的。</p>
+        <p class="evidence"><span class="tag fact">事實</span>上次段考 20–30 分。<span class="tag guess">推測</span>題型以選擇題為主（沒看到考卷）。</p>
+      </div>
+      <div class="card">
+        <h3>2. 東西沒有在上課時進去</h3>
+        <p>第 5 章教完了，課本一個字都沒畫。老師上課通常會要學生畫重點、填課本的空格，他都沒有做，表示上課那 45 分鐘對他幾乎是空的。所以在家複習其實是「第一次學」，量一定要小。</p>
+        <p class="evidence"><span class="tag fact">事實</span>課本到第 5 章都沒有筆記（你拍的照片也看得到）。</p>
+      </div>
+    </div>
+    <figure>
+      <svg class="chart" viewBox="0 0 320 200" role="img" aria-label="分數比較：全部用猜約 25 分，上次約 20 到 30 分，這次目標 50 分，及格 60 分">
+        <line x1="96" y1="16" x2="96" y2="170" stroke="var(--line)"/>
+        <g>
+          <text x="90" y="42" text-anchor="end">全部用猜</text>
+          <rect x="96" y="28" width="50" height="20" fill="var(--line)"/>
+          <text x="152" y="42">25</text>
+          <text x="90" y="80" text-anchor="end">上次段考</text>
+          <rect x="96" y="66" width="40" height="20" fill="var(--bad)" opacity="0.85"/>
+          <rect x="136" y="66" width="20" height="20" fill="var(--bad)" opacity="0.4"/>
+          <text x="162" y="80">20–30</text>
+          <text x="90" y="118" text-anchor="end">這次目標</text>
+          <rect x="96" y="104" width="100" height="20" fill="var(--accent)"/>
+          <text x="202" y="118">50</text>
+          <text x="90" y="156" text-anchor="end">及格</text>
+          <rect x="96" y="142" width="120" height="20" fill="none" stroke="var(--muted)" stroke-dasharray="4 3"/>
+          <text x="222" y="156">60</text>
+        </g>
+        <text class="m" x="96" y="188">0</text>
+        <text class="m" x="296" y="188" text-anchor="end">分數（滿分 100）</text>
+      </svg>
+      <figcaption>上次的分數和「全部用猜」差不多。目標先放在 50 分，比上次多對約 10 題。</figcaption>
+    </figure>
+  </div>
+
+  <div class="cards" style="margin-top:12px">
+    <div class="card">
+      <h3>3. 考卷沒帶回來、數學卷大量用修正帶，是同一件事</h3>
+      <p>他在把「做錯的證據」藏起來。這通常是怕被罵、覺得丟臉，不一定是不在乎。這種孩子被追問分數時會藏得更多，所以計畫裡規定自然卷不用修正帶、錯的留著，也請你不要拿上次的分數說事。</p>
+      <p class="evidence"><span class="tag fact">事實</span>考卷沒帶回來；數學卷修正帶很多，第一次的答案常被蓋掉。<span class="tag guess">推測</span>原因是逃避，要看他之後的反應才能確定。</p>
+    </div>
+    <div class="card">
+      <h3>4. 他有能力，缺的是「有人把今天要做的事切好」</h3>
+      <p>數學卷他每天都有寫，計算已經穩定。12 月 25 日的應用題，一張錯到只對 1 題，訂正完馬上再做一張就全對。可見給他短的、當天訂正的任務，他做得起來。但他不會自己拿起課本讀，也沒有人教過他自然要怎麼讀。</p>
+      <p class="evidence"><span class="tag fact">事實</span>數學批改紀錄（12/06 到 12/25）。<span class="tag guess">推測</span>隔幾天還記不記得，數學那邊也還沒驗證。</p>
+    </div>
+    <div class="card">
+      <h3>5. 遇到難的會放掉，文字多的題目容易卡住</h3>
+      <p>數學有過整排空白沒寫，應用題最弱的是把文字變成關係式。自然的題目也是文字加圖，所以講義改成以圖為主，短卷的題目也盡量短。</p>
+      <p class="evidence"><span class="tag fact">事實</span>12/12 有 4 題空白；12/25 比較關係的列式 5 題只對 1 題。</p>
+    </div>
+    <div class="card warn">
+      <h3>我不知道的事</h3>
+      <p>他上課在做什麼（發呆、聽不懂、還是坐在後面看不到）；閱讀理解有沒有困難；國文、數學同時要準備，他每天晚上實際剩多少時間；有沒有補習。這些會影響計畫，第七節有請你回答。</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>二、考卷沒帶回來，怎麼辦</h2>
+  <ul>
+    <li><b>不追問、不翻書包。</b>問了只會讓他下次藏得更好。</li>
+    <li><b>想看考卷，直接向老師要。</b>請導師或自然老師給一份空白題本，或告訴你各大題的得分。目的是知道學校怎麼出題，我可以照那個題型出短卷。</li>
+    <li><b>沒有考卷也能開始。</b>頭兩天的短卷就是診斷：看他讀之前猜對幾題、讀完對幾題、隔天還剩幾題。</li>
+    <li><b>這次段考之後立一個規矩：</b>考卷帶回來只做訂正，不罵分數。一週內我幫他把錯題分類。</li>
+  </ul>
+</section>
+
+<section>
+  <h2>三、每天做什麼</h2>
+  <div class="two">
+    <div>
+      <p>一天一張 B5 正反面，一張就是一節。前 4 天 15–20 分鐘，之後最多 25 分鐘，時間到就停。</p>
+      <ol>
+        <li><b>先猜（3 分鐘）：</b>翻到背面的短卷，8 題選擇題，不會就猜，答案寫在「前」。</li>
+        <li><b>看圖（5 分鐘）：</b>看正面上半頁的圖解講義，對照課本同一頁的圖。</li>
+        <li><b>蓋住填空（5 分鐘）：</b>沿虛線往後摺，在下半頁同一張圖上填空，有詞庫。</li>
+        <li><b>再答一次（3 分鐘）：</b>背面的題目再答一次，寫在「後」。</li>
+        <li><b>自己用紅筆對答案。</b>錯的留著，在旁邊訂正，不用修正帶。</li>
+      </ol>
+      <p>短卷的前 3 題固定是前幾天的舊題。這 3 題對幾題，就是「隔天還記得多少」。</p>
+      <h3>你每天要做的事，約 5 分鐘</h3>
+      <ul>
+        <li>把今天那張紙放到桌上，說一聲。一週列印一次，每天只給一張。</li>
+        <li>做完看一眼有沒有填、有沒有訂正。</li>
+        <li>和數學卷一起拍照傳給我，我來批改。</li>
+      </ul>
+      <p>做完就結束，不加題。漏掉的那天不補做，直接做今天的。</p>
+    </div>
+    <figure>
+      <img src="sheet-day1.png" alt="第 1 天 5-1 刺激與反應的圖解講義：上半頁是標好重點的圖，下半頁是同一張圖的填空版和詞庫">
+      <figcaption>第 1 天的正面。上半頁看圖記，往後摺，下半頁看著同一張圖填空。</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section>
+  <h2>四、兩週排程</h2>
+  <p>段考日期我還不知道。下面先假設從 12/27（日）開始、段考在 1/13 之後。日期確定後我會重排。順序是從最短、最容易答對的 5-1 開始，先做剛教完的第 5 章，再回第 4 章，最後第 6 章。</p>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>日期</th><th>內容</th><th>課本頁</th><th>講義</th></tr></thead>
+    <tbody>
+      <tr><td class="day">12/27（日）</td><td>5-1 刺激與反應</td><td>P.142–143</td><td><span class="pill ok">已做好</span></td></tr>
+      <tr><td class="day">12/28（一）</td><td>5-3 內分泌系統</td><td>P.153–157</td><td><span class="pill ok">已做好</span></td></tr>
+      <tr><td class="day">12/29（二）</td><td>5-4 行為與感應</td><td>P.158–163</td><td><span class="pill ok">已做好</span></td></tr>
+      <tr><td class="day">12/30（三）</td><td>5-2 神經系統</td><td>P.144–152</td><td><span class="pill ok">已做好</span> <span class="pill miss">P.144–145 待核對</span></td></tr>
+      <tr><td class="day">12/31（四）</td><td>4-1 植物的運輸構造</td><td>P.106–111</td><td><span class="pill ok">已做好</span></td></tr>
+      <tr><td class="day">1/1（五）</td><td>混合卷 20 題（第 1 週的 5 節）</td><td></td><td><span class="pill rest">看照片後出</span></td></tr>
+      <tr><td class="day">1/2（六）</td><td>休息</td><td></td><td><span class="pill rest">空白</span></td></tr>
+      <tr><td class="day">1/3（日）</td><td>4-2 植物體內物質的運輸、實驗 4-1</td><td>P.112–117</td><td><span class="pill rest">有照片，待出</span></td></tr>
+      <tr><td class="day">1/4（一）</td><td>4-4 人體的循環系統</td><td>P.126–133</td><td><span class="pill miss">缺照片</span></td></tr>
+      <tr><td class="day">1/5（二）</td><td>6-1 呼吸與氣體的恆定</td><td>P.172–179</td><td><span class="pill miss">缺照片</span></td></tr>
+      <tr><td class="day">1/6（三）</td><td>6-2 排泄與水分的恆定</td><td>P.182–187</td><td><span class="pill miss">缺照片</span></td></tr>
+      <tr><td class="day">1/7（四）</td><td>6-3 體溫的恆定與血糖的恆定</td><td>P.188–195</td><td><span class="pill miss">缺照片</span></td></tr>
+      <tr><td class="day">1/8（五）</td><td>混合卷 20 題（全範圍）</td><td></td><td><span class="pill rest">看照片後出</span></td></tr>
+      <tr><td class="day">1/9（六）</td><td>休息</td><td></td><td><span class="pill rest">空白</span></td></tr>
+      <tr><td class="day">考前 3 天</td><td>不上新內容。拿舊的講義蓋住重填，重做錯過的題目。前一晚最多 20 分鐘，照常睡。</td><td></td><td><span class="pill rest">用舊紙</span></td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p style="margin-top:10px">4-3（心臟、血管、血液）你說以前考過，先不排。如果這次也考，要多排一天。4-1、4-2 另有一份 5 張的練習卷，放在最後一週當加強用，不排進每天的份量。</p>
+</section>
+
+<section>
+  <h2>五、怎麼知道有沒有效</h2>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>看什麼</th><th>好的樣子</th><th>不好時怎麼改</th></tr></thead>
+    <tbody>
+      <tr><td>這週做了幾張</td><td>7 天裡 5 張以上</td><td>一週不到 3 張，改計畫（再減量、換時段），不催孩子</td></tr>
+      <tr><td>每天前 3 題舊題對幾題</td><td>平均 2 題以上</td><td>連續 3 天對不到一半，新內容減半，不趕進度</td></tr>
+      <tr><td>同一題「前」和「後」的差別</td><td>讀完多對 3 題以上</td><td>讀完沒有變多，表示講義他看不懂，我改講義</td></tr>
+      <tr><td>週末混合卷</td><td>20 題對 10 題以上</td><td>低於 8 題，第二週先重做第一週最弱的兩節</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p style="margin-top:10px">當天新題的分數只當參考。剛讀完就考，分數一定好看，不能代表記住了。</p>
+</section>
+
+<section>
+  <h2>六、這份計畫可能不合理的地方</h2>
+  <div class="cards">
+    <div class="card warn"><h3>目標 50 分是估的</h3><p>沒有考卷，不知道學校出多難、圖表題和實驗題占多少。如果學校的題目偏難、偏閱讀，兩週可能只到 40 分。</p></div>
+    <div class="card warn"><h3>第 6 章和 4-4 還沒有課本照片</h3><p>第二週的 4 張講義現在做不出來。照片沒來，範圍的一半就沒有複習到。</p></div>
+    <div class="card warn"><h3>三科同時準備，時間可能不夠</h3><p>數學每天一張、國文也要複習，再加自然 20 分鐘。圓桌會議的四個角色裡有三個建議自然期間數學減到一天 5 題，不然兩邊都做不完。這要你決定。</p></div>
+    <div class="card warn"><h3>圖是我自己畫的，不是課本原圖</h3><p>段考的圖多半照課本。我的圖比較簡單，所以每張講義都寫了要對照課本哪幾張圖。如果你覺得直接用課本照片裡的圖比較好，可以改，但黑白列印會比較糊。</p></div>
+    <div class="card warn"><h3>整個計畫靠他每天願意坐下來 15 分鐘</h3><p>如果他連這個都不做，問題就不在講義，要換方法（例如你陪著做第一張、或改成只做看圖填空）。頭三天就看得出來。</p></div>
+    <div class="card warn"><h3>它只處理這次段考，沒有處理「上課沒在聽」</h3><p>根本的問題在課堂。段考後的建議是每週固定一次 15 分鐘做當週進度，上課只要求一件事：把課本的隨堂空格填完。這部分還沒有細排。</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>七、請你回答的事</h2>
+  <ol class="ask">
+    <li><b>段考是哪幾天？</b>排程會跟著改。如果不到兩週，我會砍成只做圖最多、最好拿分的幾節。</li>
+    <li><b>已考過不考的是 4-3（心臟、血管、血液）嗎？4-4 循環系統考不考？</b></li>
+    <li><b>自然複習期間，數學要不要減到一天 5 題？</b>我的建議是減，段考後恢復。</li>
+    <li><b>他每天哪個時段做？有沒有補習、哪幾天晚上沒空？</b>最好讓他自己選時段。</li>
+    <li><b>要不要加一個小約定？</b>例如一週做滿 4 張，換一個他自己提的小東西。只綁「有做完」，不綁分數。我的建議是加。</li>
+    <li><b>請補拍課本：</b>4-4（P.126–133）、5-2 的 P.144–145、第 6 章（P.172 起）。</li>
+  </ol>
+  <p>你覺得哪裡不合理，直接告訴我是哪一節，我照你的意思改。</p>
+</section>
+
+<footer>
+  <p>依據：2026-12-26 圓桌會議（國中生物老師、學習科學、青少年動機與習慣、家長執行端四個角色各自提意見後收斂）、你傳來的課本照片 30 張、12/06 到 12/25 的數學批改紀錄。孩子狀況的判斷沒有經過當面觀察，請以你在家看到的為準。</p>
+</footer>
+
+</main>
+</body>
+</html>
