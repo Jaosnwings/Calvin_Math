@@ -1,7 +1,7 @@
 """自然練習卷：讀 science/<單元>/<名稱>.yaml，輸出 B5 PDF（題目頁在前、解答頁在最後）。
 
 用法（在專案根目錄）：
-    uv run python tools/make_science.py science/生物體的運輸作用/4-1_4-2_植物的運輸_P106-117.yaml
+    uv run python tools/make_science.py science/第三次段考/練習卷/4-1_4-2_植物的運輸_P106-117.yaml
 版面照 CLAUDE.md「練習卷 PDF 固定格式」：一張 10 題、題目區不加格框、解答只給答案。
 輸出前檢查題數、空格數與答案數、選項是否重複；放不下就中止，不輸出 PDF。
 """
@@ -68,7 +68,7 @@ def layout(it, size, width):
         return [[(0, ln)] for ln in wrap(text, width, size)]
     rows = [[(0, ln)] for ln in wrap("（　　）" + it["q"], width, size)]
     opts = [f"({k}) {o}" for k, o in zip("ABCD", it["options"])]
-    widest = max(text_width(o, size) for o in opts) + 0.12
+    widest = max(text_width(o, size) for o in opts) + 0.25
     cols = 4 if widest <= width / 4 else 2 if widest <= width / 2 else 1
     for i in range(0, 4, cols):
         rows.append([(j * width / cols, o) for j, o in enumerate(opts[i:i + cols])])
