@@ -1654,6 +1654,12 @@ _GAIN, _LOSS = _has("賺"), _has("賠")
 _CUT1 = lambda it: it["ans"].startswith("第一次較大")   # noqa: E731
 _CUT2 = lambda it: it["ans"].startswith("第二次較大")   # noqa: E731
 
+def _ONE(it):
+    """(ax+b)/m − (cx+d)/n，而且 n 是 m 的倍數（乘完公分母，減號後面的係數是 1）。"""
+    d = [int(v) for v in re.findall(r"\}\{(\d+)\}", it["q"])]
+    return len(d) == 2 and d[1] % d[0] == 0
+
+
 _T = {
     # 第 1 天：帶步驟，先找誰大
     "T1": ("建議 30 分鐘。先寫哪一個量比較大，用「大減小等於差」列式，再求解：", [
@@ -1674,6 +1680,17 @@ _T = {
     "T3": ("建議 30 分鐘。不看舊卷，寫出設 $x$、方程式、答案和單位，再代回檢查：", [
         _pick(w6, 0), _pick(w3, 4, _LOSS), _pick(w4, 5), _pick(w2, 2), _pick(w7, 2, _has("第一次剪下的長條面積比第二次多")),
         _pick(w3, 1, _GAIN), _pick(w5, 2, lambda it: 3 <= it["check"][3])]),
+    # 2026-12-26 補救：減號後面的分數乘完公分母後係數是 1，漏了整個變號；(1)(4)(6)(9) 是舊錯題
+    "T4": ("建議 20 分鐘。減號後面的分子先加括號，再把每一項變號：", [
+        _old("$2x - \\dfrac{3x + 11}{2} = -2$", "$x = 7$", "2x - \\dfrac{3x + 11}{2} = -2", 7),
+        _pick(r5, 1), _pick(r5, 1),
+        _old("$-4x - \\dfrac{-3x + 8}{2} = 16$", "$x = -8$", "-4x - \\dfrac{-3x + 8}{2} = 16", -8),
+        _pick(r5, 1),
+        _old("$\\dfrac{-4x + 11}{3} - \\dfrac{5x - 10}{6} = 14$", "$x = -4$",
+             "\\dfrac{-4x + 11}{3} - \\dfrac{5x - 10}{6} = 14", -4),
+        _pick(r5, 0, _ONE), _pick(r5, 0, _ONE),
+        _old("$\\dfrac{6x + 7}{5} + \\dfrac{x - 6}{4} = -3$", "$x = -2$", "\\dfrac{6x + 7}{5} + \\dfrac{x - 6}{4} = -3", -2),
+        _pick(r5, 1)]),
 }
 
 
@@ -1685,7 +1702,7 @@ def _day(code):
         k = q.find("：")
         if 0 < k < 40 and (q[:k].startswith("解下列") or q[: k + 1] in (_ONE_ANS, _CMP)):
             q = q[k + 1:]                 # 換成這一天的共同指示語
-        it.update(q=head + q, wide=True)
+        it.update(q=head + q, wide=code != "T4")   # T4 全是算式，照固定格式排兩欄
         return it
     gen.__name__ = code.lower()
     return gen
@@ -1702,7 +1719,7 @@ GEN = {
     "E8": e8, "E9": e9, "E10": e10,
     "E11": e11, "E12": e12, "E13": e13, "R4": r4,
     "R5": r5, "R6": r6, "R7": r7, "R8": r8, "R9": r9,
-    "T1": _day("T1"), "T2": _day("T2"), "T3": _day("T3"),
+    "T1": _day("T1"), "T2": _day("T2"), "T3": _day("T3"), "T4": _day("T4"),
     "X1": _mix("X1"), "X2": _mix("X2"), "X3": _mix("X3"), "X4": _mix("X4"),
 }
 
