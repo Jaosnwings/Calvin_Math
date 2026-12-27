@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>國文段考複習計畫</title>
+<meta name="claude:search" content="國一國文第三次段考的複習計畫頁，給家長看計畫合不合理。內容有圓桌會議的結論、講義作答的診斷、每天一張練習紙的做法、三週日程、各課先背什麼，以及要家長回答的五件事。單頁長文，表格與時間表為主。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600;900&display=swap" rel="stylesheet">
+<style>
+/* 版面想法：像一張被紅筆批過的講義。單欄長文，朱紅只用在「要注意」與批改記號，青綠用在「做得到」。 */
+:root{
+  --paper:#f5f6f8; --card:#ffffff; --ink:#1c2530; --muted:#5d6876; --line:#d6dbe2;
+  --red:#c2362b; --red-soft:#fbe9e6; --green:#1f6f68; --green-soft:#e2f1ef; --amber:#8a5a00; --amber-soft:#fbf0d6;
+  --display:"Noto Serif TC","Songti TC","PMingLiU",serif;
+  --body:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --paper:#12161b; --card:#1a2028; --ink:#e7ebf0; --muted:#9aa5b2; --line:#303946;
+    --red:#ff8a7c; --red-soft:#3a1f1c; --green:#6fd0c5; --green-soft:#17322f; --amber:#f0c36a; --amber-soft:#3a2f14;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --paper:#12161b; --card:#1a2028; --ink:#e7ebf0; --muted:#9aa5b2; --line:#303946;
+  --red:#ff8a7c; --red-soft:#3a1f1c; --green:#6fd0c5; --green-soft:#17322f; --amber:#f0c36a; --amber-soft:#3a2f14;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.75}
+main{max-width:860px;margin:0 auto;padding:28px 18px 64px;display:flex;flex-direction:column;gap:28px}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;line-height:1.3}
+h1{font-size:2rem;font-weight:900}
+h2{font-size:1.35rem;font-weight:900;padding-bottom:6px;border-bottom:2px solid var(--ink)}
+h3{font-size:1.05rem;font-weight:600}
+p{margin:0}
+.lede{color:var(--muted);max-width:40em}
+header{display:flex;flex-direction:column;gap:10px}
+.meta{font-size:.85rem;color:var(--muted)}
+section{display:flex;flex-direction:column;gap:14px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:14px 16px;display:flex;flex-direction:column;gap:2px}
+.tile b{font-family:var(--display);font-size:1.7rem;font-weight:900;font-variant-numeric:tabular-nums;line-height:1.2}
+.tile span{font-size:.85rem;color:var(--muted)}
+.tile.red b{color:var(--red)} .tile.green b{color:var(--green)}
+.box{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+.box.red{border-left:5px solid var(--red)} .box.green{border-left:5px solid var(--green)} .box.amber{border-left:5px solid var(--amber)}
+ul,ol{margin:0;padding-left:1.3em;display:flex;flex-direction:column;gap:6px}
+.wrap{overflow-x:auto;border:1px solid var(--line);border-radius:6px;background:var(--card)}
+table{border-collapse:collapse;width:100%;min-width:560px;font-size:.93rem}
+th,td{text-align:left;vertical-align:top;padding:9px 12px;border-bottom:1px solid var(--line)}
+th{font-weight:700;background:var(--paper);white-space:nowrap}
+tr:last-child td{border-bottom:0}
+td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+.pill{display:inline-block;font-size:.78rem;font-weight:700;padding:1px 9px;border-radius:999px;white-space:nowrap}
+.pill.red{background:var(--red-soft);color:var(--red)} .pill.green{background:var(--green-soft);color:var(--green)} .pill.amber{background:var(--amber-soft);color:var(--amber)} .pill.gray{background:var(--paper);color:var(--muted);border:1px solid var(--line)}
+.steps{counter-reset:s;list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.steps li{counter-increment:s;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.steps li::before{content:counter(s);font-family:var(--display);font-weight:900;font-size:1.3rem;color:var(--red);line-height:1}
+.steps small{color:var(--muted);font-size:.82rem}
+.sheet{display:grid;grid-template-columns:auto 1fr auto;gap:0;border:1px solid var(--line);border-radius:6px;background:var(--card);overflow:hidden}
+.sheet div{padding:9px 12px;border-bottom:1px dashed var(--line)}
+.sheet div:nth-last-child(-n+3){border-bottom:0}
+.sheet .k{font-weight:700;white-space:nowrap}
+.sheet .q{font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap}
+.say{font-family:var(--display);font-weight:600;font-size:1.05rem;border-left:4px solid var(--green);padding:4px 0 4px 14px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+a{color:var(--green)}
+footer{font-size:.85rem;color:var(--muted);border-top:1px solid var(--line);padding-top:14px}
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <p class="meta">國一國文・第三次段考・2026-12-26 整理</p>
+  <h1>國文段考複習計畫</h1>
+  <p class="lede">範圍是第六課到課本最後，段考在一月中。這一頁是圓桌會議的結論，請你看計畫合不合理；你點頭後我才開始出練習紙。</p>
+</header>
+
+<section>
+  <h2>一句話結論</h2>
+  <div class="box green">
+    <p><strong>不抄課文。</strong>每天一張 B5、15 到 20 分鐘：蓋住答案自己寫，寫完當場對答案，錯的過幾天再考一次。先拿「背了就有」的分數，目標 60 分、保底 50 分。</p>
+  </div>
+  <div class="tiles">
+    <div class="tile red"><b>約 2 成</b><span>第六課講義選擇題的答對率，和亂猜差不多</span></div>
+    <div class="tile"><b>18–20 天</b><span>距離段考（一月十幾號）</span></div>
+    <div class="tile green"><b>60 分</b><span>目標；保底 50 分</span></div>
+    <div class="tile"><b>15–20 分鐘</b><span>國文每天的量，一張 B5 一面</span></div>
+  </div>
+</section>
+
+<section>
+  <h2>現在的狀況：講義告訴我們什麼</h2>
+  <p>沒有考卷，所以我把你拍的講義當成診斷資料。孩子只寫了第六課和第七課的一部分。</p>
+  <div class="wrap"><table>
+    <tr><th>講義的部分</th><th>作答情形</th><th>判讀</th></tr>
+    <tr><td>第六課 模擬單題 28 題</td><td class="n">確定對 6 題，4 題無法判定，1 題空白</td><td>字形、字音、成語、修辭、短文閱讀都錯。有幾題用了刪去法，卻把正確選項刪掉</td></tr>
+    <tr><td>第六課 注音與國字 10 題</td><td class="n">只寫 4 題</td><td>寫的大致對，代表願意動筆</td></tr>
+    <tr><td>第六課 解釋 7 題</td><td class="n">全部空白</td><td>注釋沒有背</td></tr>
+    <tr><td>第六課 改錯（每題 5 個錯字）</td><td class="n">各找到 1–2 個</td><td>字形不熟</td></tr>
+    <tr><td>第七課 選擇題</td><td>有寫</td><td>還沒批改</td></tr>
+    <tr><td>第八到第十課、模擬試題</td><td>全部空白</td><td>沒有開始</td></tr>
+  </table></div>
+  <div class="box red">
+    <h3>最重要的發現：寫了沒有人告訴他對錯</h3>
+    <p>每頁上方有老師的紅筆「ok」，但整頁只有 1 題被改成正確答案。老師檢查的是「有沒有寫」。孩子寫完 28 題，不知道自己錯了 20 題。這和數學剛好相反：數學有批改、有訂正，他就願意寫。</p>
+  </div>
+  <p class="meta">正確答案是我依題目判斷的，講義沒有附解答。分數有一兩題的誤差，但「接近亂猜」這個結論不會變。</p>
+</section>
+
+<section>
+  <h2>你問的三件事</h2>
+  <div class="wrap"><table>
+    <tr><th>做法</th><th>圓桌結論</th><th>原因與替代做法</th></tr>
+    <tr><td>每頁課文都抄一遍</td><td><span class="pill red">不做</span></td><td>抄的時候答案就在眼前，手在動、腦不用想。一課要 30 分鐘以上，換到的分很少，而且像處罰，三天就會抗拒。四席意見一致</td></tr>
+    <tr><td>抄考卷</td><td><span class="pill red">不做</span></td><td>改成「蓋住答案，把錯的題重做一次」，過三天再做一次</td></tr>
+    <tr><td>練生字</td><td><span class="pill green">做，但用考的</span></td><td>看注音寫國字、看詞寫意思。寫對的不再抄；寫錯的才抄 2–3 遍，一天最多 5 個</td></tr>
+    <tr><td>〈兒時記趣〉背全文</td><td><span class="pill amber">先問老師</span></td><td>20 個注釋一定背。老師說要考默寫才背全文；沒說就只要求看著原文說得出意思</td></tr>
+  </table></div>
+</section>
+
+<section>
+  <h2>每天怎麼做</h2>
+  <ol class="steps">
+    <li><strong>看 5 分鐘</strong><small>看講義或課本指定的那一頁</small></li>
+    <li><strong>蓋起來作答</strong><small>不會就寫「？」，不要猜</small></li>
+    <li><strong>自己對答案</strong><small>你把解答給他，用紅筆對</small></li>
+    <li><strong>錯的字詞抄 2–3 遍</strong><small>最多 5 個</small></li>
+    <li><strong>拍照傳給我</strong><small>和數學、自然一起拍</small></li>
+  </ol>
+  <h3>一張紙的樣子（B5 一面，16 題，解答另一張）</h3>
+  <div class="sheet">
+    <div class="k">舊題</div><div>前幾天錯過的題。放最前面，讓他一開始就有會的</div><div class="q">3 題</div>
+    <div class="k">字音字形</div><div>看注音寫國字、看國字寫注音</div><div class="q">4 題</div>
+    <div class="k">注釋</div><div>手寫解釋。這一塊是段考手寫題的分數</div><div class="q">5 題</div>
+    <div class="k">選擇</div><div>從學校講義抽題；最後 1 題是短文，要把依據的句子劃線</div><div class="q">4 題</div>
+  </div>
+  <ul>
+    <li>前 4 天 15 分鐘，之後上限 20 分鐘。用計時器，時間到就停。</li>
+    <li>做完就結束，不加題。漏掉的那天直接跳過，不補寫。</li>
+    <li>學校講義不整回重寫。我把它當題庫抽題，並附上解答。</li>
+    <li>我每次回給你三行：今天對幾題、比上次多會了哪幾個、哪 3 個要再看。</li>
+  </ul>
+</section>
+
+<section>
+  <h2>三週日程</h2>
+  <p>以明天（12/27）開始、段考在 1/15 前後來排。確切日期知道後我會調整；日期早於 1/15，就把第十課和自學選文併成一張。</p>
+  <div class="wrap"><table>
+    <tr><th>日期</th><th>內容</th><th>說明</th></tr>
+    <tr><td class="n">12/27 日</td><td>開場；還第六課講義；診斷 A</td><td>10 個字詞先考、看 5 分鐘、再考。不打分數</td></tr>
+    <tr><td class="n">12/28 一</td><td>診斷 B</td><td>昨天 10 個字詞再考；一篇短文 3 題，劃出依據句</td></tr>
+    <tr><td class="n">12/29 二</td><td>第七課 第一、二段</td><td>物外之趣、夏蚊成雷；注釋 8 個</td></tr>
+    <tr><td class="n">12/30 三</td><td>第七課 第三段</td><td>叢草為林；注釋 6 個</td></tr>
+    <tr><td class="n">12/31 四</td><td>第七課 第四段</td><td>癩蝦蟆；注釋 6 個</td></tr>
+    <tr><td class="n">1/1 五</td><td><span class="pill gray">空白</span></td><td>三科都不做</td></tr>
+    <tr><td class="n">1/2 六</td><td><span class="pill amber">混合卷 1</span></td><td>15 題，目標對 6 題</td></tr>
+    <tr><td class="n">1/3 日</td><td>第七課 總整理</td><td>「為」「以」「之」的意思、誇飾、主旨</td></tr>
+    <tr><td class="n">1/4 一</td><td>第六課 字詞與注釋</td><td>禁錮、囹圄、枷鎖等 12 個</td></tr>
+    <tr><td class="n">1/5 二</td><td>第六課 文意與修辭；第八課 字詞</td><td>譬喻、對比、主旨</td></tr>
+    <tr><td class="n">1/6 三</td><td>第八課 李白詩、益者三友、成語</td><td>各種「之交」</td></tr>
+    <tr><td class="n">1/7 四</td><td>第九課</td><td>需要你補拍的 P.132–137</td></tr>
+    <tr><td class="n">1/8 五</td><td><span class="pill gray">空白</span></td><td></td></tr>
+    <tr><td class="n">1/9 六</td><td><span class="pill amber">混合卷 2</span></td><td>15 題，目標對 9 題</td></tr>
+    <tr><td class="n">1/10 日</td><td>第十課</td><td>情節、伏筆、洋娃娃與白玫瑰的意義</td></tr>
+    <tr><td class="n">1/11 一</td><td>自學選文、語文常識二</td><td>合成一張，各碰一次</td></tr>
+    <tr><td class="n">考前三天</td><td><span class="pill red">不上新內容</span></td><td>兩天錯題卷；最後一晚 10–15 分鐘只看還錯的注釋，照常睡</td></tr>
+  </table></div>
+</section>
+
+<section>
+  <h2>各課先背什麼</h2>
+  <p>順序是「背了就有分」排前面。項數是國文老師席的估計，合計約 180 項，一天 13 項左右。</p>
+  <div class="wrap"><table>
+    <tr><th>順序</th><th>課</th><th>先拿的分</th><th>投入</th></tr>
+    <tr><td class="n">1</td><td>第七課 兒時記趣（文言文）</td><td>20 個注釋；「為」讀 ㄨㄟˋ 或 ㄨㄟˊ；三件事各自「看到什麼、想像成什麼」；沈復、《浮生六記》</td><td><span class="pill green">最多，5 天</span></td></tr>
+    <tr><td class="n">2</td><td>第六課 心囚</td><td>12 個字音字形、8 個注釋；枷鎖指的是負面情緒不是身體；譬喻與對比</td><td><span class="pill green">2 天</span></td></tr>
+    <tr><td class="n">3</td><td>第八課 朋友相交</td><td>10 個注釋；李白送別詩；友直、友諒、友多聞；君子與小人；各種「之交」</td><td><span class="pill green">2 天</span></td></tr>
+    <tr><td class="n">4</td><td>第九課 音樂家與職籃巨星</td><td>字詞；兩個例子同一個論點（苦練）；王溢嘉</td><td><span class="pill amber">1 天</span></td></tr>
+    <tr><td class="n">5</td><td>第十課 玫瑰淚</td><td>字詞；情節四段；伏筆；三個物件的意義</td><td><span class="pill amber">1 天</span></td></tr>
+    <tr><td class="n">6</td><td>自學選文、語文常識二</td><td>三則神話的人物與情節；讀圖表 3 題；查字典的方法</td><td><span class="pill gray">合 1 天</span></td></tr>
+  </table></div>
+  <p class="meta">課外閱讀題短期拉不動，每天只放 1 題維持手感。會考歷屆題與太難的模擬題先放掉。</p>
+</section>
+
+<section>
+  <h2>三科加起來的量</h2>
+  <div class="wrap"><table>
+    <tr><th>科目</th><th>每天</th><th>時間</th></tr>
+    <tr><td>數學</td><td>B5 一張（建議段考前改 5 題）</td><td class="n">約 10–20 分鐘</td></tr>
+    <tr><td>自然</td><td>B5 一張正反</td><td class="n">15–25 分鐘</td></tr>
+    <tr><td>國文</td><td>B5 一面</td><td class="n">15–20 分鐘</td></tr>
+    <tr><td><strong>合計上限</strong></td><td>3 張紙</td><td class="n"><strong>60 分鐘</strong></td></tr>
+  </table></div>
+  <div class="box amber">
+    <p><strong>四席最擔心的事：</strong>第 4 到 7 天三科一起變重，孩子開始拖，大人用催和加量回應，結果連原本願意寫的數學也停掉。數學是他目前唯一穩定的習慣，要先保住。</p>
+    <ul>
+      <li>超過 60 分鐘就先減數學題數，不要砍掉對答案這一步。</li>
+      <li>連續兩天沒做完，隔天國文減成 8 分鐘、只做舊題。</li>
+      <li>一週一天三科都空白。週末不加倍。</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <h2>你每天要做的事（約 5 分鐘）</h2>
+  <div class="two">
+    <div class="box green">
+      <h3>要做</h3>
+      <ul>
+        <li>發紙，說一聲。</li>
+        <li>他寫完，把解答給他對。</li>
+        <li>三科一起拍照、一起傳。</li>
+        <li>一週印兩次，一次印三天份，三科一起印。</li>
+      </ul>
+    </div>
+    <div class="box red">
+      <h3>不要做</h3>
+      <ul>
+        <li>罰抄，或錯一題抄十遍。</li>
+        <li>拿上次的二十幾分出來講。</li>
+        <li>做完又臨時加一張。</li>
+        <li>把獎懲綁在「有沒有 60 分」上。</li>
+      </ul>
+    </div>
+  </div>
+  <h3>第一天怎麼開口</h3>
+  <p>挑平靜的時候，兩分鐘內講完。下面是動機席建議的說法：</p>
+  <p class="say">國文上次二十幾分，我看到你講義有寫，可是沒人跟你講對錯，這樣很難進步，這部分我們補。每天 15 分鐘一張，我拍照，當天讓你知道答案。目標是及格，不用很高。先試 4 天，覺得太多你跟我說，我們調。</p>
+  <p>接著把第六課講義還給他：先圈出他對的 6 題，再只講 3 題錯的原因。不要整頁打叉。</p>
+</section>
+
+<section>
+  <h2>怎麼知道有沒有效</h2>
+  <p>一週看一次，只看三個數字。當天新題的分數不算數。</p>
+  <div class="wrap"><table>
+    <tr><th>數字</th><th>目標</th><th>沒達到怎麼辦</th></tr>
+    <tr><td>這週做完幾天</td><td class="n">7 天中 5 天</td><td>是計畫太重，先減量，不是催</td></tr>
+    <tr><td>舊題答對率（過幾天還記不記得）</td><td class="n">七成</td><td>低於五成，每天的新內容減半</td></tr>
+    <tr><td>週末 15 題混合卷</td><td class="n">1/2 對 6 題；1/9 對 9 題</td><td>看錯在哪一類，下一週多排那一類</td></tr>
+  </table></div>
+</section>
+
+<section>
+  <h2>請你回答的五件事</h2>
+  <p>沒回答的，我先照右邊的建議做。</p>
+  <div class="wrap"><table>
+    <tr><th></th><th>問題</th><th>我的建議</th></tr>
+    <tr><td class="n">1</td><td>段考前數學要不要減量？</td><td>明天起改一天 5 題，段考後恢復</td></tr>
+    <tr><td class="n">2</td><td>段考是哪一天？自學選文考不考？</td><td>看學校行事曆，或問孩子</td></tr>
+    <tr><td class="n">3</td><td>老師有沒有說〈兒時記趣〉或李白的詩要考默寫？</td><td>沒說就不背全文，只背注釋</td></tr>
+    <tr><td class="n">4</td><td>補拍課本 P.132–137（第九課課文）和 P.162 以後</td><td>1/4 前拍來就可以</td></tr>
+    <tr><td class="n">5</td><td>能不能向老師借講義的解答本，或拿到上次的段考卷？</td><td>借得到最好；借不到就用我做的解答，有疑義的題不計分</td></tr>
+  </table></div>
+</section>
+
+<section>
+  <h2>這份計畫的限制</h2>
+  <ul>
+    <li>圓桌的四席（國文老師、學習科學、動機與習慣、家長執行端）都沒見過孩子，也沒看過學校的段考卷。配分和 60 分的可行性是估計，四席估的落點在 45 到 65 分之間。</li>
+    <li>診斷只靠第六課講義一份資料。頭兩天的診斷卷和每週混合卷出來後，計畫會跟著改。</li>
+    <li>段考後請把考卷帶回家拍給我，這是下一次唯一可靠的依據。</li>
+  </ul>
+</section>
+
+<footer>
+  圓桌會議紀錄與四席意見在 repo 的 <code>docs/roundtable/2026-12-26_國文及格/</code>；各課重點在 <code>國文/第三次段考/範圍與重點.md</code>。
+</footer>
+
+</main>
+</body>
+</html>
