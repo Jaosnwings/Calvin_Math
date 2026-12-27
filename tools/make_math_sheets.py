@@ -50,7 +50,7 @@ def split_prefix(items):
     for it in items:
         q = it["q"]
         i = q.find(PREFIX_END)
-        heads.add(q[: i + 1] if 0 < i < 40 and "$" not in q[:i].replace("$x$", "").replace("$a$", "") else "")
+        heads.add(q[: i + 1] if 0 < i < 60 and "$" not in q[:i].replace("$x$", "").replace("$a$", "") else "")
     if len(heads) == 1 and "" not in heads:
         h = heads.pop()
         return h.rstrip(PREFIX_END) + "。", [it["q"][len(h):].lstrip("\n") for it in items]
@@ -58,8 +58,8 @@ def split_prefix(items):
 
 
 def _src(ref):
-    """出處：課本頁碼前面加「課本」；習作的題目（ref 以「習作」開頭）照寫。"""
-    return ref if ref.startswith("習作") else f"課本 {ref}"
+    """出處：課本頁碼（P. 開頭）前面加「課本」；習作、錯題補救等照寫。"""
+    return f"課本 {ref}" if ref.startswith("P.") else ref
 
 
 def sheet_header(fig, unit, t, code, sheet_no, copies, instr):
