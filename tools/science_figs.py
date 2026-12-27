@@ -37,11 +37,11 @@ def _arrow(ax, p, q, ls="-", rad=0.0):
         connectionstyle=f"arc3,rad={rad}"))
 
 
-def _bundle(ax, cx, cy, ang, r):
+def _bundle(ax, cx, cy, ang, r, dark=DARK, pale=PALE):
     """一個維管束：靠莖中心的一半深色（木質部），外側一半淺色（韌皮部）。"""
     deg = math.degrees(ang)
     n = 24
-    for start, color in ((90, DARK), (-90, PALE)):
+    for start, color in ((90, dark), (-90, pale)):
         pts = []
         for k in range(n + 1):
             t = math.radians(start + 180 * k / n)

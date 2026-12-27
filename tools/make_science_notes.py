@@ -23,7 +23,9 @@ sys.path.insert(0, os.path.dirname(__file__))
 import b5  # noqa: E402
 from b5 import GRAY, H, M, T, W  # noqa: E402
 from make_science import NO_HEAD, layout, text_width  # noqa: E402
-from science_note_figs import FH, NOTE_FIGS, Pen  # noqa: E402
+from science_note_figs import FH, KEY, NOTE_FIGS, Pen  # noqa: E402
+
+TITLE = "#1565c0"                     # 標題用的藍色
 
 KW = re.compile(r"【(.+?)】")
 FOLD = H / 2
@@ -93,7 +95,7 @@ def draw_points(fig, points, blank, top, bottom, sizes=(10.5, 10, 9.5, 9, 8.5, 8
                 if is_blank:
                     b5.hline(fig, y - 0.03, M + INDENT + x + 0.04, M + INDENT + x + w - 0.04, color="black", lw=0.7)
                 else:
-                    T(fig, M + INDENT + x, y, text, size=size, bold=bold)
+                    T(fig, M + INDENT + x, y, text, size=size, bold=bold, color=KEY if bold else "black")
         y -= gap
     return y
 
@@ -131,7 +133,7 @@ def notes_page(book, data, d):
     draw = NOTE_FIGS[d["圖"]]
     fig = b5.new_page()
     header(fig, data, d)
-    T(fig, M, H - 0.9, f"第 {d['天']} 天　{d['節']}　圖解講義", size=13, bold=True)
+    T(fig, M, H - 0.9, f"第 {d['天']} 天　{d['節']}　圖解講義", size=13, bold=True, color=TITLE)
     T(fig, W - M, H - 0.9, "日期：＿＿＿＿", size=9, ha="right")
     T(fig, M, H - 1.13, f"看這張圖，對照課本 {d['頁']} 的{d['看圖']} → 沿虛線往後摺，看圖填空 → 翻回來對答案 → 做背面的短卷",
       size=8, color=GRAY)
@@ -139,7 +141,7 @@ def notes_page(book, data, d):
 
     b5.hline(fig, FOLD, x0=0.15, x1=W - 0.15, color="#666666", lw=0.7, ls=(0, (4, 3)))
     T(fig, W / 2, FOLD - 0.12, "沿虛線往後摺，蓋住上面的圖", size=7, color=GRAY, ha="center")
-    T(fig, M, FOLD - 0.36, "蓋住上面，看圖填填看", size=11, bold=True)
+    T(fig, M, FOLD - 0.36, "蓋住上面，看圖填填看", size=11, bold=True, color=TITLE)
     T(fig, W - M, FOLD - 0.36, "填完翻回來，用紅筆對答案；錯的不要塗掉", size=8, color=GRAY, ha="right")
     pen = Pen(fig, FOLD - 0.44 - FH, True)
     draw(pen)
@@ -183,7 +185,7 @@ def quiz_page(book, data, d):
     qs = d["舊題"] + d["新題"]
     fig = b5.new_page()
     header(fig, data, d)
-    T(fig, M, H - 0.9, f"第 {d['天']} 天　{d['節']}　短卷", size=13, bold=True)
+    T(fig, M, H - 0.9, f"第 {d['天']} 天　{d['節']}　短卷", size=13, bold=True, color=TITLE)
     T(fig, W - M, H - 0.9, f"日期：＿＿＿＿　　得分：＿＿ / {len(qs)}", size=10, ha="right")
     T(fig, M, H - 1.13, "看完正面的圖、填完空再做。答案寫在括號裡，猜的在題號旁打「？」。做完用紅筆對答案，錯的不要塗掉。",
       size=8.5, color=GRAY)
