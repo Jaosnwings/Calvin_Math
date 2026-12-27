@@ -187,17 +187,16 @@ def quiz_page(book, data, d):
     T(fig, W - M, H - 0.9, f"日期：＿＿＿＿　　得分：＿＿ / {len(qs)}", size=10, ha="right")
     T(fig, M, H - 1.13, "看完正面的圖、填完空再做。答案寫在括號裡，猜的在題號旁打「？」。做完用紅筆對答案，錯的不要塗掉。",
       size=8.5, color=GRAY)
-    size, width = 10.5, W - 2 * M - 0.36
-    lead = size / 72 * 1.62
-    blocks = []
-    for it in qs:
-        rows = layout(it, size, width)
-        blocks.append(rows)
     heads = ([("複習前幾天的", len(d["舊題"]))] if d["舊題"] else []) + [("今天這一節", len(d["新題"]))]
-    top, bottom = H - 1.3, 0.6
-    need = sum(len(b) for b in blocks) * lead + 0.3 * len(heads)
-    gap = min((top - bottom - need) / len(qs), 0.42)
-    if gap < 0.1:
+    top, bottom, width = H - 1.3, 0.6, W - 2 * M - 0.36
+    for size in (10.5, 10, 9.5, 9):                     # 題目多時字級縮到放得下
+        lead = size / 72 * 1.62
+        blocks = [layout(it, size, width) for it in qs]
+        need = sum(len(b) for b in blocks) * lead + 0.3 * len(heads)
+        gap = min((top - bottom - need) / len(qs), 0.42)
+        if gap >= 0.1:
+            break
+    else:
         raise SystemExit(f"第 {d['天']} 天短卷放不下一頁")
     y, i = top, 0
     for title, n in heads:
