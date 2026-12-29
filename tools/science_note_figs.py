@@ -92,9 +92,9 @@ class Pen:
         self.line([p[0], q[0]], [p[1], q[1]], lw=0.6, color=NOTE)
         self.add(Circle(q, 0.018, fc="#555555", ec="none", zorder=6))
 
-    def arrow(self, p, q, lw=1.2, rad=0.0):
+    def arrow(self, p, q, lw=1.2, rad=0.0, color=EDGE):
         self.ax.annotate("", xy=q, xytext=p, arrowprops=dict(
-            arrowstyle="-|>", lw=lw, color=EDGE, mutation_scale=8, shrinkA=0, shrinkB=0,
+            arrowstyle="-|>", lw=lw, color=color, mutation_scale=8, shrinkA=0, shrinkB=0,
             connectionstyle=f"arc3,rad={rad}"))
 
     def box(self, x, y, w, h, fc="white", ec="#666666", lw=0.8):
@@ -372,4 +372,221 @@ def d41(p):
     p.say(0, 0.13, "樹幹中央空了還能活：靠近中心的老木質部，多已失去【運輸】功能", size=8)
 
 
-NOTE_FIGS = {"5-1": d51, "5-3": d53, "5-4": d54, "5-2": d52, "4-1": d41}
+OXY, DEOXY = "#e53935", "#1e88e5"     # 充氧血、缺氧血
+
+
+# ------------------------------------------------------------------ 4-2 植物體內物質的運輸
+def d42(p):
+    p.say(0, 3.24, "養分：【韌皮部】運，可上可下（【雙向】）　水和礦物質：【木質部】運，只往上（【單向】）")
+    # 植物
+    p.add(Rectangle((0, 0.72), 1.9, 0.55, fc=SOIL, ec="none", alpha=0.45))
+    sx = 0.95
+    p.add(Rectangle((sx - 0.07, 1.0), 0.14, 1.85, fc="#c5e1a5", ec=EDGE, lw=0.8))
+    for x, y, a in ((0.5, 2.55, 20), (1.42, 2.25, -20), (0.5, 1.85, 20)):
+        _leaf(p, x, y, 0.8, 0.3, a, fc=LEAF)
+    for dx in (-0.45, -0.2, 0.2, 0.45):
+        p.line([sx, sx + dx], [1.02, 0.8], lw=1.2, color=BROWN)
+    p.arrow((sx - 0.035, 1.0), (sx - 0.035, 2.8), lw=1.6, color=XYLEM)
+    p.arrow((sx + 0.035, 2.0), (sx + 0.035, 2.8), lw=1.4, color=PHLOEM)
+    p.arrow((sx + 0.035, 2.0), (sx + 0.035, 1.02), lw=1.4, color=PHLOEM)
+    for k in range(3):                                                      # 水蒸氣
+        p.arrow((0.25 + 0.14 * k, 2.72), (0.17 + 0.14 * k, 2.98), lw=0.8, color=XYLEM)
+    p.say(0.02, 3.03, "水蒸氣", size=7.5, color=NOTE)
+    p.say(0.95, 0.62, "藍：水往上　橘：養分上下都可以", size=7.5, ha="center", color=NOTE)
+
+    x = 2.1
+    p.lead((x - 0.05, 2.9), (0.72, 2.66))
+    p.say(x, 2.9, "【蒸散作用】：水蒸氣由【氣孔】散失")
+    p.say(x, 2.68, "產生【拉力】把水往上拉，是水往上的主要動力")
+    p.say(x, 2.38, "吸進來的水只有少部分給細胞用，大部分都散失", size=8, color=NOTE)
+    p.say(x, 2.12, "施肥的【礦物質】溶在水裡，也走木質部")
+    p.lead((x - 0.05, 1.72), (1.38, 0.82))
+    p.say(x, 1.72, "【根毛】：根的表皮細胞向外突起")
+    p.say(x, 1.5, "增加吸收水和礦物質的【表面積】")
+
+    # 氣孔開、關
+    for cx, gap, cap in ((2.45, 0.07, "開"), (3.2, 0.0, "關")):
+        p.add(Ellipse((cx, 0.98), 0.62, 0.5, fc="#f1f8e9", ec=EDGE, lw=0.7))
+        for s in (-1, 1):
+            p.add(Ellipse((cx + s * (0.085 + gap), 0.98), 0.17, 0.4, fc=LEAF, ec=GREEN, lw=1.0))
+        if gap:
+            p.add(Ellipse((cx, 0.98), 0.1, 0.26, fc="white", ec="none"))
+        p.say(cx, 0.64, cap, size=8, ha="center", bold=True)
+    x = 3.72
+    p.lead((x - 0.05, 1.18), (3.3, 1.08))
+    p.say(x, 1.18, "成對的【保衛細胞】調節氣孔大小")
+    p.say(x, 0.96, "通常【白天】開、夜晚關")
+    p.say(x, 0.74, "缺水時白天也關；多在葉的【下表皮】")
+
+    p.say(0, 0.36, "實驗：有葉的芹菜（【甲】）液面降得多，因為蒸散作用旺盛", size=8)
+    p.say(0, 0.13, "葉柄橫切：染成一圈的是【維管束】裡的木質部", size=8)
+
+
+# ------------------------------------------------------------------ 4-4 人體的循環與防禦
+def d44(p):
+    # 心臟四個腔室（畫面左邊是右心）
+    hx, hy, w, h = 0.85, 1.62, 0.65, 0.42
+    for i, j, name, fc in ((0, 1, "【右心房】", T_BLUE), (0, 0, "【右心室】", T_BLUE), (1, 1, "【左心房】", T_PINK), (1, 0, "【左心室】", T_PINK)):
+        p.add(Rectangle((hx + i * w, hy + j * h), w, h, fc=fc, ec=EDGE, lw=0.9))
+        p.say(hx + i * w + w / 2, hy + j * h + h / 2, name, size=8, ha="center")
+    p.box(0.85, 2.82, 1.3, 0.34, fc=T_PINK)
+    p.say(1.5, 2.99, "肺：得到氧氣", size=8, ha="center")
+    p.box(0.85, 0.98, 1.3, 0.34, fc=T_YEL)
+    p.say(1.5, 1.15, "全身：氧氣給細胞", size=8, ha="center")
+    L, R = 0.45, 2.55
+    # 肺動脈：右心室 → 肺
+    p.line([hx, L, L], [hy + 0.2, hy + 0.2, 2.99], lw=1.8, color=DEOXY)
+    p.arrow((L, 2.99), (0.85, 2.99), lw=1.8, color=DEOXY)
+    # 肺靜脈：肺 → 左心房
+    p.line([2.15, R, R], [2.99, 2.99, hy + h + 0.2], lw=1.8, color=OXY)
+    p.arrow((R, hy + h + 0.2), (hx + 2 * w, hy + h + 0.2), lw=1.8, color=OXY)
+    # 主動脈：左心室 → 全身
+    p.line([hx + 2 * w, R, R], [hy + 0.2, hy + 0.2, 1.15], lw=1.8, color=OXY)
+    p.arrow((R, 1.15), (2.15, 1.15), lw=1.8, color=OXY)
+    # 大靜脈：全身 → 右心房
+    p.line([0.85, 0.2, 0.2], [1.15, 1.15, hy + h + 0.2], lw=1.8, color=DEOXY)
+    p.arrow((0.2, hy + h + 0.2), (hx, hy + h + 0.2), lw=1.8, color=DEOXY)
+    for x, y, s, c, ha in ((0.5, 2.62, "肺動脈", DEOXY, "left"), (2.62, 2.62, "肺靜脈", OXY, "left"),
+                           (2.62, 1.45, "主動脈", OXY, "left"), (0.0, 1.38, "大", DEOXY, "left"), (0.0, 1.24, "靜", DEOXY, "left"), (0.0, 1.1, "脈", DEOXY, "left")):
+        p.say(x, y, s, size=7.5, ha=ha, color=c)
+    p.say(1.5, 3.26, "紅：充氧血　藍：缺氧血", size=7.5, ha="center", color=NOTE)
+
+    x = 3.25
+    p.say(x, 3.2, "【肺循環】：右心室 → 肺 → 左心房")
+    p.say(x, 2.98, "【體循環】：左心室 → 全身 → 右心房")
+    p.say(x, 2.76, "【充氧血】鮮紅；【缺氧血】暗紅")
+    p.say(x, 2.54, "肺動脈流缺氧血，【肺靜脈】流充氧血")
+    p.say(x, 2.32, "心室收縮時，兩個循環【同時】進行")
+    p.box(x - 0.08, 1.02, FW - x + 0.08, 1.08, fc=T_GRN)
+    p.say(x, 1.94, "【淋巴系統】", size=8.5)
+    p.say(x, 1.72, "【組織液】：血漿從微血管滲出")
+    p.say(x, 1.5, "進入淋巴管叫【淋巴】，最後回靜脈")
+    p.say(x, 1.28, "【淋巴結】：過濾病原體，感染會腫大")
+
+    p.say(0, 0.8, "防禦的三道防線（前兩道不分對象，第三道有專一性）", size=8, bold=True)
+    bw = (FW - 0.2) / 3
+    rows = (("第一道：【皮膚】、黏膜", "把病原體擋在體外"), ("第二道：【白血球】吞噬", "發炎：紅、腫、熱、痛"),
+            ("第三道：【抗體】，有記憶", "【疫苗】是預防，不是治療"))
+    for k, (r, fc) in enumerate(zip(rows, (T_YEL, T_PINK, T_BLUE))):
+        bx = k * (bw + 0.1)
+        p.box(bx, 0.04, bw, 0.6, fc=fc)
+        p.lines(bx + bw / 2, 0.47, r, size=8, lead=0.22, ha="center")
+
+
+# ------------------------------------------------------------------ 6-1 呼吸與氣體的恆定
+def d61(p):
+    p.box(0, 2.95, FW, 0.38, fc=T_YEL)
+    p.say(FW / 2, 3.14, "【呼吸作用】在【粒線體】：養分＋氧氣 →【能量】＋水＋二氧化碳", ha="center")
+    # 呼吸系統
+    tx = 0.85
+    p.add(Rectangle((tx - 0.06, 2.1), 0.12, 0.68, fc="#b3e5fc", ec=EDGE, lw=0.8))
+    for s in (-1, 1):
+        p.add(Ellipse((tx + s * 0.36, 1.68), 0.58, 0.95, fc=PINK, ec=EDGE, lw=0.9, alpha=0.75))
+        p.line([tx, tx + s * 0.3], [2.12, 1.85], lw=2.2, color="#4fc3f7")
+        for k in range(3):
+            p.add(Circle((tx + s * (0.3 + 0.07 * (k - 1)), 1.5 + 0.1 * (k % 2)), 0.05, fc="white", ec=EDGE, lw=0.5))
+    p.curve(((0.12, 1.02), (0.5, 1.14), (0.85, 1.17), (1.2, 1.14), (1.58, 1.02)), lw=2.2, color=BROWN)
+    x = 1.82
+    p.lead((x - 0.05, 2.66), (tx + 0.06, 2.55))
+    p.say(x, 2.66, "【氣管】→ 支氣管 → 肺")
+    p.lead((x - 0.05, 2.42), (tx + 0.44, 1.6))
+    p.say(x, 2.42, "肺由許多【肺泡】構成")
+    p.say(x, 2.2, "肺泡外面布滿【微血管】")
+    p.say(x, 1.98, "氧氣 → 血液；二氧化碳 → 肺泡", size=8, color=NOTE)
+    p.say(x, 1.62, "肺沒有肌肉，要靠")
+    p.say(x, 1.4, "【肋骨】和【橫膈】")
+    p.lead((x - 0.05, 1.4), (1.42, 1.09))
+    p.say(x, 1.18, "改變胸腔的大小")
+    # 吸氣、呼氣
+    bw = 1.06
+    for k, (title, rows, fc) in enumerate((("吸氣", ("肋骨【上升】", "橫膈【下降】", "胸腔變大", "空氣進入"), T_BLUE),
+                                           ("呼氣", ("肋骨下降", "橫膈上升", "胸腔變小", "空氣排出"), T_PINK))):
+        bx = 3.72 + k * (bw + 0.09)
+        p.box(bx, 1.0, bw, 1.82, fc=fc)
+        p.say(bx + bw / 2, 2.62, title, size=10, ha="center", bold=True)
+        p.lines(bx + bw / 2, 2.3, rows, lead=0.3, ha="center")
+        p.arrow((bx + bw / 2, 1.22 if k else 1.08), (bx + bw / 2, 1.08 if k else 1.22), lw=1.4, color=DEOXY if k == 0 else OXY)
+    p.say(0, 0.76, "呼吸中樞在【腦幹】：血液中【二氧化碳】變多 → 呼吸加快", size=8)
+    p.say(0, 0.53, "蚯蚓【皮膚】　魚、蝌蚪【鰓】　青蛙皮膚和肺　鳥、哺乳類（鯨）【肺】　昆蟲氣管", size=8)
+    p.say(0, 0.3, "呼吸模型：寶特瓶＝胸腔　氣球＝肺　氣球膜＝橫膈（往下拉，氣球變大＝吸氣）", size=8)
+    p.say(0, 0.07, "植物：葉的氣孔、莖的【皮孔】、根的表皮　｜　水中小生物：【擴散作用】", size=8)
+
+
+# ------------------------------------------------------------------ 6-2 排泄與水分的恆定
+def d62(p):
+    p.box(0, 2.98, FW, 0.35, fc=T_YEL)
+    p.say(FW / 2, 3.155, "【蛋白質】代謝 →【氨】（很毒）→ 在【肝臟】變成【尿素】→ 在【腎臟】形成尿液", ha="center")
+    p.say(0, 2.8, "直接排氨：水中小生物、多數魚　排尿素：哺乳類　排【尿酸】：昆蟲、鳥、爬蟲", size=8)
+    # 泌尿系統
+    KID, URI = "#c97b63", "#fbc02d"
+    for s in (-1, 1):
+        p.add(Ellipse((0.8 + s * 0.42, 2.2), 0.3, 0.5, fc=KID, ec=EDGE, lw=0.9))
+        p.curve(((0.8 + s * 0.32, 2.1), (0.8 + s * 0.25, 1.75), (0.8 + s * 0.12, 1.38)), lw=1.6, color=URI)
+    p.add(Circle((0.8, 1.2), 0.25, fc="#fff176", ec=EDGE, lw=0.9))
+    p.line([0.8, 0.8], [0.95, 0.78], lw=2.0, color=URI)
+    x = 1.75
+    p.lead((x - 0.05, 2.42), (1.3, 2.27))
+    p.say(x, 2.42, "腎臟：過濾血液，形成尿液")
+    p.say(x, 2.22, "（左右各一，在腹腔背側）", size=7.5, color=NOTE)
+    p.lead((x - 0.05, 1.86), (1.06, 1.72))
+    p.say(x, 1.86, "【輸尿管】：送到膀胱")
+    p.lead((x - 0.05, 1.36), (1.02, 1.25))
+    p.say(x, 1.36, "【膀胱】：暫時儲存尿液")
+    p.lead((x - 0.05, 0.92), (0.8, 0.84))
+    p.say(x, 0.92, "尿道：排出體外")
+    # 水分調節
+    bx = 3.72
+    p.box(bx, 0.86, FW - bx, 1.76, fc=T_BLUE)
+    cx = bx + (FW - bx) / 2
+    p.say(cx, 2.44, "水分調節（中樞在【腦】）", ha="center", bold=True)
+    p.lines(cx, 2.12, ("水太多 → 血液變稀", "→ 尿液變【多】"), lead=0.24, ha="center")
+    p.lines(cx, 1.5, ("水太少 → 血液變濃", "→ 覺得【口渴】、尿變少"), lead=0.24, ha="center")
+    p.say(0, 0.56, "排泄器官：肺、腎臟、皮膚。肛門排糞便叫【排遺】，不是【排泄作用】", size=8)
+    p.say(0, 0.33, "防止水分散失：植物【角質層】、昆蟲外骨骼、爬蟲類【鱗片】；青蛙的皮膚不行", size=8)
+    p.say(0, 0.1, "天冷流汗少 → 尿多；運動流汗多 → 口渴", size=8, color=NOTE)
+
+
+# ------------------------------------------------------------------ 6-3 體溫與血糖的恆定
+def d63(p):
+    # 體溫與環境溫度
+    gx, gy, gw, gh = 0.38, 1.95, 1.3, 1.1
+    p.add(Rectangle((gx, gy), gw, gh, fc=T_BLUE, ec="none"))
+    p.arrow((gx, gy), (gx, gy + gh + 0.12), lw=0.9)
+    p.arrow((gx, gy), (gx + gw + 0.12, gy), lw=0.9)
+    p.line([gx + 0.08, gx + gw - 0.05], [gy + gh - 0.18, gy + gh - 0.14], lw=2.0, color=OXY)
+    p.line([gx + 0.08, gx + gw - 0.05], [gy + 0.12, gy + gh - 0.3], lw=2.0, color=GREEN)
+    p.say(0.0, gy + gh + 0.2, "體溫", size=7.5, color=NOTE)
+    p.say(gx + gw / 2, gy - 0.13, "環境溫度", size=7.5, ha="center", color=NOTE)
+    p.say(gx + 0.12, gy + gh - 0.02, "狐狸", size=7.5, color=OXY)
+    p.say(gx + gw - 0.4, gy + 0.3, "蛇", size=7.5, color=GREEN)
+    x = 1.95
+    p.say(x, 3.08, "【內溫動物】：【鳥類】、【哺乳類】")
+    p.say(x, 2.87, "靠體內代謝產熱，體溫大致固定", size=8, color=NOTE)
+    p.say(x, 2.56, "【外溫動物】：魚、兩生、爬蟲")
+    p.say(x, 2.35, "體溫跟著環境變：曬太陽、躲陰涼", size=8, color=NOTE)
+    p.say(x, 2.04, "保溫：鳥【羽毛】、哺乳類毛髮")
+    bx = 4.12
+    for y, fc, rows in ((2.62, T_BLUE, ("天冷", "血管【收縮】少散熱", "肌肉【顫抖】多產熱")), (1.84, T_PINK, ("天熱、運動後", "血管擴張、【排汗】", "食慾下降少產熱"))):
+        p.box(bx, y, FW - bx, 0.7, fc=fc)
+        p.lines(bx + (FW - bx) / 2, y + 0.57, rows, size=8, lead=0.21, ha="center")
+    # 血糖
+    p.line([0, FW], [1.7, 1.7], lw=0.5, ls=":", color="#999999")
+    p.box(0, 0.86, 0.95, 0.36, fc=T_YEL)
+    p.say(0.475, 1.04, "醣類食物", size=8, ha="center")
+    p.box(1.5, 0.86, 1.45, 0.36, fc=T_PINK)
+    p.say(2.225, 1.04, "【血糖】（葡萄糖）", size=8, ha="center")
+    p.box(4.35, 0.86, 1.3, 0.36, fc=T_GRN)
+    p.say(5.0, 1.04, "【肝糖】（肝臟）", size=8, ha="center")
+    p.arrow((0.97, 1.04), (1.48, 1.04))
+    p.say(1.22, 1.16, "消化", size=7, ha="center", color=NOTE)
+    p.arrow((2.98, 1.12), (4.32, 1.12), lw=1.5, color=DEOXY)
+    p.arrow((4.32, 0.96), (2.98, 0.96), lw=1.5, color=OXY)
+    p.say(3.65, 1.4, "【胰島素】：血糖 → 肝糖，血糖降", size=8, ha="center")
+    p.say(3.65, 0.7, "【升糖素】、【腎上腺素】：肝糖 → 葡萄糖，血糖升", size=8, ha="center")
+    p.say(0, 1.52, "血糖的恆定", size=8.5, bold=True, color="#1565c0")
+    p.say(0, 0.4, "吃飽血糖高 → 胰島素；餓了血糖低 → 升糖素；緊張、運動 → 腎上腺素", size=8)
+    p.say(0, 0.16, "血糖太高會隨尿液排出 →【糖尿病】；血糖進入細胞，經呼吸作用產生能量", size=8)
+
+
+NOTE_FIGS = {"5-1": d51, "5-3": d53, "5-4": d54, "5-2": d52, "4-1": d41,
+             "4-2": d42, "4-4": d44, "6-1": d61, "6-2": d62, "6-3": d63}
