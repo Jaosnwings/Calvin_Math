@@ -113,7 +113,7 @@ docker exec reward-bank rm /data/backup.db
    python3 -c "import sys; from PIL import Image, ImageOps; a = ImageOps.exif_transpose(Image.open(sys.argv[1])).convert('RGB'); a.thumbnail((1600, 1600)); b = Image.new('RGB', a.size); b.paste(a); b.save(sys.argv[2], 'JPEG', quality=85)" 原圖.jpg 1.jpg
    ```
 3. **查重**：`list`。已經有同一張就不要 `add`；只缺照片用 `photo` 補。
-4. **送照片**：雲端對話串的照片目前請 Jason 把照片下載到筆電，或由對話串用 Jason 自己的 Google 雲端硬碟轉送。放到筆電的暫存資料夾後，用 `scp` 送到主機的暫存資料夾（`<…>` 換成實際值；`<主機>` 問 Jason 或看專案紀錄，不寫進公開 repo）：
+4. **送照片**：雲端對話串的照片用 Jason 自己的 Google 雲端硬碟轉送（2026-12-30 實測可用）：①把整理好的照片放在雲端工作區的家目錄底下（放在 `/tmp` 會被拒絕上傳）；②上傳到雲端硬碟，不轉成 Google 格式；③筆電端用檔案編號下載到暫存資料夾，核對 sha256 相同；④登記並核對完，把雲端硬碟上這份自己上傳的副本丟到垃圾桶。這條路不通時，請 Jason 把照片下載到筆電。照片到了筆電的暫存資料夾後，用 `scp` 送到主機的暫存資料夾（`<…>` 換成實際值；`<主機>` 問 Jason 或看專案紀錄，不寫進公開 repo）：
 
    ```bash
    ssh <主機> "mkdir -p -m 700 <暫存>"
