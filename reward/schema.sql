@@ -5,7 +5,7 @@ CREATE TABLE IF NOT EXISTS subject (
   weight INTEGER NOT NULL           -- 權重：學校考卷的獎勵都再乘上它
 );
 CREATE TABLE IF NOT EXISTS exam_kind (
-  code TEXT PRIMARY KEY,            -- school 學校考卷 / home 家裡練習卷
+  code TEXT PRIMARY KEY,            -- school 學校考卷 / home 家裡練習卷 / word 家裡練習卷（整張應用題，只限數學）
   name TEXT NOT NULL,
   weighted INTEGER NOT NULL CHECK (weighted IN (0, 1))  -- 1：分鐘數要乘科目權重；0：每科都一樣
 );
@@ -55,7 +55,14 @@ CREATE TABLE IF NOT EXISTS play (
 );
 INSERT OR IGNORE INTO subject VALUES ('zh','國文',5),('ma','數學',5),('en','英文',4),
   ('sci','自然',1),('soc','社會',1),('geo','地理',1),('civ','公民',1);
-INSERT OR IGNORE INTO exam_kind VALUES ('school','學校考卷',1),('home','家裡練習卷',0);
+INSERT OR IGNORE INTO exam_kind VALUES ('school','學校考卷',1),('home','家裡練習卷',0),
+  ('word','家裡練習卷（整張應用題）',0);
 INSERT OR IGNORE INTO setting VALUES (1,0);
-INSERT INTO tier SELECT * FROM (VALUES ('school',70,5),('school',80,6),('school',90,8),('home',80,10)) WHERE NOT EXISTS (SELECT 1 FROM tier);
+-- 舊版的練習卷分級（只有 80 分 10 分鐘、沒被改過）換一次新值；換過就記在 user_version，之後不再動
+DELETE FROM tier WHERE kind='home' AND (SELECT user_version FROM pragma_user_version)=0
+  AND (SELECT group_concat(min_points||':'||minutes) FROM tier WHERE kind='home')='80:10';
+INSERT INTO tier SELECT * FROM (VALUES ('school',70,5),('school',80,6),('school',90,8),
+  ('home',80,20),('home',90,30),('home',100,60),('word',80,30),('word',90,45),('word',100,90))
+  WHERE NOT EXISTS (SELECT 1 FROM tier WHERE kind=column1);     -- 整種都沒有分級才補
+PRAGMA user_version=1;
 INSERT OR IGNORE INTO reward VALUES ('turnin','主動交考卷',1),('fix','訂正完成',2);

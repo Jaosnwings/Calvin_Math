@@ -9,7 +9,8 @@ import app
 RULES = {"home_per_day": 2, "weights": {"zh": 5, "ma": 5, "en": 4, "sci": 1, "soc": 1, "geo": 1, "civ": 1},
          "rewards": {"turnin": 1, "fix": 2}, "tiers": [dict(kind="school", min_points=70, minutes=5),
          dict(kind="school", min_points=80, minutes=6), dict(kind="school", min_points=90, minutes=8),
-         dict(kind="home", min_points=80, minutes=10)]}
+         *[dict(kind=k, min_points=p, minutes=m) for k, p, m in (("home", 80, 20), ("home", 90, 30), ("home", 100, 60),
+                                                                 ("word", 80, 30), ("word", 90, 45), ("word", 100, 90))]]}
 
 
 class Bank(unittest.TestCase):
@@ -36,7 +37,8 @@ class Bank(unittest.TestCase):
     def test_tiers(self):
         for i, (kind, sub, pts, want) in enumerate([
                 ("school", "ma", 70, 25), ("school", "ma", 79.5, 25), ("school", "zh", 80, 30), ("school", "ma", 90, 40),
-                ("school", "en", 70, 20), ("school", "en", 100, 32), ("home", "ma", 79, 0), ("home", "ma", 80, 10), ("home", "en", 100, 10), ("school", "sci", 75, 5), ("school", "geo", 95, 8), ("school", "civ", 50, 2),
+                ("school", "en", 70, 20), ("school", "en", 100, 32), ("home", "ma", 79.5, 0), ("home", "ma", 80, 20), ("home", "ma", 89.5, 20), ("home", "ma", 90, 30), ("home", "ma", 99.5, 30), ("home", "en", 100, 60), ("home", "en", 90, 30),
+                ("word", "ma", 79.5, 0), ("word", "ma", 80, 30), ("word", "ma", 89.5, 30), ("word", "ma", 90, 45), ("word", "ma", 99.5, 45), ("word", "ma", 100, 90), ("school", "sci", 75, 5), ("school", "geo", 95, 8), ("school", "civ", 50, 2),
                 ("school", "ma", 69.5, 10), ("school", "en", 0, 8)]):
             self.assertEqual(self.add(kind, sub, pts, str(i)), want, (kind, sub, pts))
 
@@ -92,7 +94,7 @@ class Bank(unittest.TestCase):
         with self.assertRaises(app.Bad):
             self.add(points=99)
         self.assertEqual(self.bal(), 25)
-        for k in (dict(title="第13回"), dict(title="第\u3000１３ 回"), dict(day="2026-12-27"), dict(kind="home", points=90)):
+        for k in (dict(title="第13回"), dict(title="第\u3000１３ 回"), dict(day="2026-12-27"), dict(kind="home", points=90), dict(kind="word", points=90)):
             with self.assertRaisesRegex(app.Bad, "2026-12-28", msg=str(k)):
                 self.add(**k)
         self.assertEqual(self.bal(), 25)
@@ -117,9 +119,9 @@ class Bank(unittest.TestCase):
         sid = [x for x in self.do(app.state)["scores"] if x["title"] == "c"][0]["id"]
         edit = dict(kind="home", subject="ma", points=90, title="c", corrected=True)
         self.do(app.save_score, dict(edit, date="2026-12-28"), sid)
-        self.assertEqual(self.bal(), 20)
+        self.assertEqual(self.bal(), 60)
         self.do(app.save_score, dict(edit, date="2026-12-27"), sid)
-        self.assertEqual(self.bal(), 30)
+        self.assertEqual(self.bal(), 90)
 
     def test_used_total_skips_running(self):
         self.add()
@@ -186,12 +188,82 @@ class Bank(unittest.TestCase):
 
 
     def test_home_no_cap_by_default(self):
-        self.assertEqual([self.add("home", points=90, title=t) for t in "abc"], [10, 10, 10])
+        self.assertEqual([self.add("home", points=90, title=t) for t in "abc"], [30, 30, 30])
 
     def test_home_daily_cap(self):
         self.do(app.rules, RULES)                             # 約定設成一天 2 張
-        self.assertEqual([self.add("home", points=90, title=t) for t in "abc"], [10, 10, 0])
-        self.assertEqual(self.add("home", points=90, title="d", day="2026-12-27"), 10)
+        self.assertEqual([self.add("home", points=90, title=t) for t in "abc"], [30, 30, 0])
+        self.assertEqual(self.add("home", points=90, title="d", day="2026-12-27"), 30)
+
+    def test_word_math_only(self):
+        with self.assertRaisesRegex(app.Bad, "只能登記數學"):
+            self.add("word", subject="en", points=90)
+        with self.assertRaises(app.Bad):
+            self.add("word", turnin=True)
+        self.assertEqual(self.add("word", points=80, corrected=False), 0)
+        s = self.do(app.state)
+        self.assertEqual(s["frozen"], 30)
+        self.do(app.corrected, s["scores"][0]["id"])
+        self.assertEqual(self.bal(), 30)
+
+    def test_home_word_switch(self):
+        self.assertEqual(self.add("home", points=90), 30)
+        self.assertEqual(self.edit(kind="word"), 45)
+        self.assertEqual(self.edit(kind="home"), 30)
+        self.do(app.rules, {**RULES, "tiers": [dict(t, minutes=t["minutes"] + 1) for t in RULES["tiers"]]})
+        self.assertEqual(self.edit(title="改名"), 30)          # 只改名稱沿用快照
+
+    def test_daily_cap_counts_both_home_kinds(self):
+        self.do(app.rules, RULES)                             # 約定設成一天 2 張
+        self.assertEqual([self.add(k, points=90, title=t) for k, t in (("home", "a"), ("word", "b"), ("word", "c"), ("home", "d"))],
+                         [30, 45, 0, 0])
+
+    def test_minutes_cap(self):
+        top = lambda m: [dict(t, minutes=m) if (t["kind"], t["min_points"]) == ("word", 100) else t for t in RULES["tiers"]]
+        self.do(app.rules, {**RULES, "tiers": top(95)})
+        with self.assertRaises(app.Bad):
+            self.do(app.rules, {**RULES, "tiers": top(121)})
+
+    def test_pdf_ok(self):
+        ok = lambda: self.do(app.state)["pdf_ok"]
+        same = {**RULES, "home_per_day": 0}
+        self.assertTrue(ok())
+        self.do(app.rules, same)                              # 不改、直接儲存
+        self.assertTrue(ok())
+        for change in (dict(home_per_day=2), dict(weights={**RULES["weights"], "ma": 6}), dict(rewards={"turnin": 3, "fix": 2}),
+                       dict(tiers=RULES["tiers"][:-1])):
+            self.do(app.rules, {**same, **change})
+            self.assertFalse(ok(), change)
+            self.do(app.rules, same)
+            self.assertTrue(ok(), change)
+
+    def old_db(self, *home):
+        """退回舊版的樣子：沒有 word、練習卷分級是舊值、user_version 0。"""
+        with app.tx() as c:
+            c.execute("DELETE FROM tier WHERE kind IN ('home','word')")
+            c.execute("DELETE FROM exam_kind WHERE code='word'")
+            c.executemany("INSERT INTO tier VALUES ('home',?,?)", home)
+            c.execute("PRAGMA user_version=0")
+        app.init()
+
+    def tiers(self, kind):
+        return [(t["min_points"], t["minutes"]) for t in self.do(app.tiers, kind)][::-1]
+
+    def test_upgrade_old_db(self):
+        self.add()
+        self.old_db((80, 10))
+        for _ in range(2):                                    # 重跑不變
+            self.assertEqual(self.tiers("home"), [(80, 20), (90, 30), (100, 60)])
+            self.assertEqual(self.tiers("word"), [(80, 30), (90, 45), (100, 90)])
+            self.assertEqual(self.bal(), 25)
+            self.assertTrue(self.do(app.state)["pdf_ok"])
+            app.init()
+        self.old_db((80, 15))                                 # 家長改過的值保留
+        self.assertEqual(self.tiers("home"), [(80, 15)])
+        with app.tx() as c:                                   # 換過之後再設回舊值，不會又被改掉
+            c.execute("UPDATE tier SET minutes=10 WHERE kind='home'")
+        app.init()
+        self.assertEqual(self.tiers("home"), [(80, 10)])
 
     def test_forgot_to_press_start(self):
         self.add()

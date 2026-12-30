@@ -3,6 +3,7 @@
 網站：python app.py serve
 AI 登記考卷（只有主機上的人或 AI 能執行，網站上孩子沒有加分的入口）：
   python app.py add --kind school --subject ma --points 82 --title "一上 翰林 第 13 回" --date 2026-12-30
+  python app.py add --kind word --subject ma --points 90 --title "習作 應用問題 第 1 回" --date 2026-12-30 --corrected
   python app.py add --kind school --subject ma --points 55 --title "一上 翰林 第 12 回" --date 2026-12-30 --turnin
   python app.py corrected --id 3    # 確認訂正完成，時間才入帳
   python app.py list
@@ -49,6 +50,31 @@ def init():
     c = sqlite3.connect(DATA / "bank.db")
     c.executescript((HERE / "schema.sql").read_text("utf-8"))
     c.close()
+
+
+def agreement(c):
+    """價目表上印得到的約定。"""
+    return [[tuple(r) for r in c.execute(q)] for q in (
+        "SELECT code, name, weight FROM subject ORDER BY code",
+        "SELECT kind, min_points, minutes FROM tier ORDER BY kind, min_points",
+        "SELECT code, name, minutes FROM reward ORDER BY code",
+        "SELECT home_per_day FROM setting ORDER BY id")]
+
+
+def default_agreement():
+    c = sqlite3.connect(":memory:")
+    c.executescript((HERE / "schema.sql").read_text("utf-8"))
+    out = agreement(c)
+    c.close()
+    return out
+
+
+DEFAULTS = default_agreement()
+
+
+def pdf_ok(c):
+    """約定和預設值一樣，事先印好的價目表 PDF 才算數。"""
+    return agreement(c) == DEFAULTS
 
 
 def now():
@@ -106,12 +132,13 @@ def state(c):
         "frozen": sum(frozen(c, r) for r in c.execute("SELECT * FROM score").fetchall()),
         "debt": max(0, -balance(c)),
         "used_total": sum(p["used"] if p["state"] == "wait" else p["approved_minutes"] for p in plays if p["state"] != "run"),
+        "pdf_ok": pdf_ok(c),
         "setting": dict(c.execute("SELECT home_per_day FROM setting").fetchone()),
         "rewards": [dict(r) for r in c.execute("SELECT * FROM reward ORDER BY code DESC")],
         "subjects": [dict(r) for r in c.execute("SELECT * FROM subject ORDER BY rowid")],
         "kinds": [dict(r, pass_score=tiers(c, r["code"])[-1]["min_points"],
                        tiers=[{"min_points": t["min_points"], "minutes": t["minutes"]} for t in tiers(c, r["code"])])
-                  for r in c.execute("SELECT * FROM exam_kind ORDER BY code DESC").fetchall()],
+                  for r in c.execute("SELECT * FROM exam_kind ORDER BY rowid").fetchall()],
         "scores": [dict(r, frozen=frozen(c, r), rewards={x["reward"]: x["minutes"] for x in c.execute(
             "SELECT * FROM score_reward WHERE score_id=?", (r["id"],))})
             for r in c.execute("SELECT * FROM score ORDER BY exam_date DESC, id DESC").fetchall()],
@@ -130,6 +157,8 @@ def save_score(c, d, sid=None):
     s = c.execute("SELECT * FROM subject WHERE code=?", (str(d.get("subject")),)).fetchone()
     if not k or not s:
         raise Bad("考卷種類或科目不對")
+    if k["code"] == "word" and s["code"] != "ma":
+        raise Bad("整張應用題的練習卷只能登記數學")
     pts = d.get("points")
     if isinstance(pts, bool) or not isinstance(pts, (int, float)) or not 0 <= pts <= 100:
         raise Bad("分數要在 0 到 100 之間")
@@ -158,8 +187,8 @@ def save_score(c, d, sid=None):
     done = bool(d.get("corrected")) or pts == 100
     st = c.execute("SELECT * FROM setting").fetchone()
     mins = next((t["minutes"] for t in tiers(c, k["code"]) if pts >= t["min_points"]), 0) * (s["weight"] if k["weighted"] else 1)
-    if mins and k["code"] == "home" and st["home_per_day"]:
-        n = c.execute("SELECT COUNT(*) FROM score WHERE kind='home' AND exam_date=? AND minutes>0 AND id IS NOT ?",
+    if mins and not school and st["home_per_day"]:
+        n = c.execute("SELECT COUNT(*) FROM score WHERE kind<>'school' AND exam_date=? AND minutes>0 AND id IS NOT ?",
                       (day.isoformat(), sid)).fetchone()[0]
         if n >= st["home_per_day"]:
             mins = 0          # 當天的練習卷已存滿：照樣登記，存 0 分鐘
@@ -250,11 +279,11 @@ def rules(c, d):
         for code, v in vals.items():
             c.execute(f"UPDATE {table} SET {col}=? WHERE code=?", (integer(v, lo, hi, what), code))
     rows = d.get("tiers")
-    if not isinstance(rows, list) or not all(isinstance(t, dict) for t in rows) or len(rows) > 12:
+    if not isinstance(rows, list) or not all(isinstance(t, dict) for t in rows) or len(rows) > 18:
         raise Bad("約定的欄位不完整")
     c.execute("DELETE FROM tier")
-    for kind in ("school", "home"):
-        mine = sorted((integer(t.get("min_points"), 1, 100, "分數"), integer(t.get("minutes"), 1, 60, "分鐘數"))
+    for kind, in c.execute("SELECT code FROM exam_kind ORDER BY rowid").fetchall():
+        mine = sorted((integer(t.get("min_points"), 1, 100, "分數"), integer(t.get("minutes"), 1, 120, "分鐘數"))
                       for t in rows if t.get("kind") == kind)
         if not mine or any(a[0] == b[0] or a[1] >= b[1] for a, b in zip(mine, mine[1:])):
             raise Bad("每種考卷至少要有一級，而且分數越高，分鐘數要越多")
@@ -311,7 +340,7 @@ class Web(BaseHTTPRequestHandler):
     def send(self, code, body, ctype="application/json", cookie=None):
         raw = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode()
         self.send_response(code)
-        self.send_header("Content-Type", ctype + "; charset=utf-8")
+        self.send_header("Content-Type", ctype if ctype == "application/pdf" else ctype + "; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -367,6 +396,11 @@ class Web(BaseHTTPRequestHandler):
         role = self.auth.role(self.headers.get("Cookie"))
         if not role:
             raise Bad("請先登入", 401)
+        if (m, path) == ("GET", "/price-list.pdf"):
+            with tx() as c:
+                if not pdf_ok(c):
+                    raise Bad("約定改過了，請按列印，另存成 PDF", 409)
+            return self.send(200, (WEB / "price-list.pdf").read_bytes(), "application/pdf")
         seg = path.strip("/").split("/")
         rid = int(seg[2]) if len(seg) == 3 and seg[2].isascii() and seg[2].isdigit() and len(seg[2]) < 12 else None
         what = (m, "/".join(seg[:2]), rid is not None)
@@ -398,7 +432,8 @@ def main():
     sub.add_parser("serve")
     sub.add_parser("list")
     n = sub.add_parser("add")
-    n.add_argument("--kind", required=True, choices=["school", "home"], help="school 學校考卷／home 家裡練習卷")
+    n.add_argument("--kind", required=True, choices=["school", "home", "word"],
+                   help="school 學校考卷／home 家裡練習卷／word 家裡練習卷（整張應用題，只限數學）")
     n.add_argument("--subject", required=True, choices=["zh", "ma", "en", "sci", "soc", "geo", "civ"])
     n.add_argument("--points", required=True, type=float)
     n.add_argument("--title", required=True)

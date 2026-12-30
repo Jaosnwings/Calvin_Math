@@ -175,7 +175,7 @@ function History({ s, parent, call, busy }) {
       const id = x.k + x.id
       if (edit === id) return <li key={id} className="open">{x.k === 's' ? <ScoreForm s={s} x={x} call={call} busy={busy} close={() => setEdit(null)} /> : <ReviewRow p={x} call={call} busy={busy} done={() => setEdit(null)} />}</li>
       return <li key={id}><time>{slash(x.t)}</time>
-        {x.k === 's' ? <p>{nm(s.subjects, x.subject)} {x.points} 分<small>{nm(s.kinds, x.kind)}・{x.title}{x.minutes ? '' : x.kind === 'home' && x.points >= pass(x.kind) ? '・當天已存滿' : '・這次沒達標'}{s.rewards.filter(r => r.code in x.rewards).map(r => `・${r.name} +${x.rewards[r.code]}`)}{x.frozen > 0 && <mark>待訂正，訂正完 +{x.frozen}</mark>}</small></p>
+        {x.k === 's' ? <p>{nm(s.subjects, x.subject)} {x.points} 分<small>{nm(s.kinds, x.kind)}・{x.title}{x.minutes ? '' : x.kind !== 'school' && x.points >= pass(x.kind) ? '・當天已存滿' : '・這次沒達標'}{s.rewards.filter(r => r.code in x.rewards).map(r => `・${r.name} +${x.rewards[r.code]}`)}{x.frozen > 0 && <mark>待訂正，訂正完 +{x.frozen}</mark>}</small></p>
           : <p>打電動<small>{x.state === 'run' ? '計時中' : x.state === 'wait' ? '等家長審核' : x.approved_minutes !== x.used ? `計時 ${x.used} 分，家長改為 ${x.approved_minutes} 分` : '家長已核准'}</small></p>}
         {x.state !== 'run' && <b className={x.k}>{x.k === 's' ? '+' + total(x) : (x.approved_minutes ?? x.used) ? '−' + (x.approved_minutes ?? x.used) : 0} 分</b>}
         {parent && x.state !== 'run' && <div className="acts">{x.k === 's' && !x.corrected_at && <button className="btn go" disabled={busy} onClick={() => call('PUT', 'corrected/' + x.id, {}, x.frozen ? `訂正完成，存入 ${x.frozen} 分鐘。` : '已記為訂正完成。')}>訂正完成</button>}<button className="link" onClick={() => setEdit(id)}>修改</button></div>}</li>
@@ -192,8 +192,8 @@ function ScoreForm({ s, x, call, busy, close }) {
   const w = s.subjects.find(k => k.code === f.subject).weight, turnin = s.rewards.find(r => r.code === 'turnin')
   const tick = (k, t) => <label className="tick"><input id={k + id} type="checkbox" checked={f[k]} onChange={e => setF({ ...f, [k]: e.target.checked })} />{t}</label>
   return <form className="card grid" onSubmit={go}>
-    <label>種類<select id={'k-' + id} value={f.kind} onChange={on('kind')}>{s.kinds.map(k => <option key={k.code} value={k.code}>{k.name}</option>)}</select></label>
-    <label>科目<select id={'s-' + id} value={f.subject} onChange={on('subject')}>{s.subjects.map(k => <option key={k.code} value={k.code}>{k.name}</option>)}</select></label>
+    <label>種類<select id={'k-' + id} value={f.kind} onChange={e => setF({ ...f, kind: e.target.value, subject: e.target.value === 'word' ? 'ma' : f.subject })}>{s.kinds.map(k => <option key={k.code} value={k.code}>{k.name}</option>)}</select></label>
+    <label>科目<select id={'s-' + id} value={f.subject} onChange={on('subject')} disabled={f.kind === 'word'}>{s.subjects.map(k => <option key={k.code} value={k.code}>{k.name}</option>)}</select></label>
     <label>分數<input id={'p-' + id} type="number" inputMode="decimal" min="0" max="100" step="0.5" value={f.points} onChange={on('points')} required /></label>
     <label>考試日期<input id={'d-' + id} type="date" max={s.today} value={f.date} onChange={on('date')} required /></label>
     <label className="wide">考卷名稱<input id={'t-' + id} maxLength="60" placeholder="例如：一上 翰林 第 13 回" value={f.title} onChange={on('title')} required /></label>
@@ -212,9 +212,9 @@ function Rules({ s, call, busy }) {
   const tier = (i, k, v) => setF({ ...f, tiers: f.tiers.map((t, j) => j === i ? { ...t, [k]: v } : t) })
   const field = (g, x, tail, min, max) => <label key={x.code}>{x.name}{tail}<input id={g + x.code} type="number" min={min} max={max} value={f[g][x.code]} onChange={e => setF({ ...f, [g]: { ...f[g], [x.code]: e.target.value } })} required /></label>
   return <section className="review"><div className="wrap"><h2>約定</h2>{!f ? <button className="btn" onClick={() => setF(init())}>修改約定</button> : <form className="card grid" onSubmit={go}>
-    {s.kinds.map(k => <fieldset key={k.code}><legend>{k.name}</legend>{f.tiers.map((t, i) => t.kind === k.code && <div className="tier" key={i}>
+    {s.kinds.map(k => <fieldset key={k.code}><legend>{k.name}{k.code === 'word' && '・只有數學'}</legend>{k.code === 'word' && <p>應用題要另外改</p>}{f.tiers.map((t, i) => t.kind === k.code && <div className="tier" key={i}>
       <label>幾分以上<input id={`t${i}p`} type="number" min="1" max="100" value={t.min_points} onChange={e => tier(i, 'min_points', e.target.value)} required /></label>
-      <label>幾分鐘{k.weighted ? '×權重' : '（每科一樣）'}<input id={`t${i}m`} type="number" min="1" max="60" value={t.minutes} onChange={e => tier(i, 'minutes', e.target.value)} required /></label>
+      <label>幾分鐘{k.weighted ? '×權重' : k.code === 'word' ? '' : '（每科一樣）'}<input id={`t${i}m`} type="number" min="1" max="120" value={t.minutes} onChange={e => tier(i, 'minutes', e.target.value)} required /></label>
       <button type="button" className="link" disabled={f.tiers.filter(x => x.kind === k.code).length < 2} onClick={() => setF({ ...f, tiers: f.tiers.filter((_, j) => j !== i) })}>刪除</button></div>)}
       <button type="button" className="link" onClick={() => setF({ ...f, tiers: [...f.tiers, { kind: k.code, min_points: '', minutes: '' }] })}>加一級</button></fieldset>)}
     {s.subjects.map(k => field('weights', k, '權重', 0, 50))}
