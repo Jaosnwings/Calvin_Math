@@ -26,6 +26,8 @@
 
 加時間只有一條路：把批改照片傳給 Claude，由它在主機上登記並附上照片。網站沒有新增、修改、刪除考卷的入口；家長和孩子登入後可以在存摺按「看照片」。
 
+時間入帳後，孩子打開網站（或頁面正開著）會看到「你有新時間」按鈕，按一下掉金幣、叮噹響；每筆只慶祝一次，不影響存款與計時。要用孩子密碼登入才能收（家長用孩子密碼試按也算收過）；計時中要等結束後才出現按鈕。如果網站已經記下、回應卻斷在路上，這次就不慶祝，時間不會少。手機靜音時通常沒聲音。
+
 沒達標是 0 分鐘，不倒扣。家裡練習卷**不限張數**（Jason 2026-12-30 決定）；之後要限制，可在「修改約定」設一天幾張（0 是不限；一般卷和應用題卷合計）。網站的圖解有「打開價目表」「下載」（一張 B5 PDF）；約定改得和預設值不一樣時，這兩個連結換成「列印」按鈕，請另存成 PDF。
 
 遊戲時間沒有每日上限，能不能開始只看存款。存款扣到 0 為止、不會變成負的；時間到由家長收機器（Jason 2026-12-30 決定）。
@@ -84,6 +86,8 @@ chmod 600 backup.db
 docker exec reward-bank rm /data/backup.db
 ```
 
+這幾行指令先 `ssh` 進主機再執行，不要整行包進 `ssh "…"`（引號會壞）。
+
 考卷照片也存在 `bank.db` 裡，備份檔就含照片：不要放進 repo，也不要給別人。
 
 更新版本前先照上面備份。新版第一次啟動會自動把舊的練習卷分級（只有 80 分 10 分鐘、沒被改過的）換成新值，並補上應用題卷；改過的值保留，已存的分鐘數不變。**退版必須連資料庫備份一起還原**：舊版程式在新資料庫上存一次約定後，整個網站會打不開。
@@ -109,7 +113,7 @@ docker exec reward-bank rm /data/backup.db
    python3 -c "import sys; from PIL import Image, ImageOps; a = ImageOps.exif_transpose(Image.open(sys.argv[1])).convert('RGB'); a.thumbnail((1600, 1600)); b = Image.new('RGB', a.size); b.paste(a); b.save(sys.argv[2], 'JPEG', quality=85)" 原圖.jpg 1.jpg
    ```
 3. **查重**：`list`。已經有同一張就不要 `add`；只缺照片用 `photo` 補。
-4. **送照片**：放到筆電的暫存資料夾，用 `scp` 送到主機的暫存資料夾（`<…>` 換成實際值）：
+4. **送照片**：雲端對話串的照片目前請 Jason 把照片下載到筆電，或由對話串用 Jason 自己的 Google 雲端硬碟轉送。放到筆電的暫存資料夾後，用 `scp` 送到主機的暫存資料夾（`<…>` 換成實際值；`<主機>` 問 Jason 或看專案紀錄，不寫進公開 repo）：
 
    ```bash
    ssh <主機> "mkdir -p -m 700 <暫存>"
@@ -121,7 +125,13 @@ docker exec reward-bank rm /data/backup.db
    ssh <主機> "docker exec -i reward-bank python app.py add --kind school --subject ma --points 82 --date 2026-12-30 --title '一上 翰林 第 13 回' --photo < <暫存>/1.jpg"
    ```
    第 2 張起用 `photo`。
-6. **核對**：印出的 bytes 要和照片檔大小一樣，再 `list` 看照片張數。核對後刪掉筆電與主機的暫存照片。回報編號、加幾分鐘或待訂正幾分鐘、目前存款。
+6. **核對**：印出的 bytes 要和照片檔大小一樣，再 `list` 看照片張數。核對後刪掉筆電與主機的暫存照片：
+
+   ```bash
+   ssh <主機> "rm <暫存>/1.jpg"
+   rm <筆電暫存>/1.jpg
+   ```
+   回報編號、加幾分鐘或待訂正幾分鐘、目前存款。
 7. **收到訂正照**：先看每個錯題都訂正對了，再用 `corrected … --photo` 附訂正照入帳；沒訂正完就說缺哪幾題，不入帳。平常入帳只用 `corrected`。
 8. **斷線或不確定**：先 `list` 再決定。同一個指令重跑不會加兩次。
 9. **筆電連不到**：明說「還沒加進網站」，列出待登記的完整資料。照片送不過去但指令能下：先不帶照片登記，之後用 `photo` 補。
@@ -129,10 +139,10 @@ docker exec reward-bank rm /data/backup.db
 
 ### 指令
 
-在主機上執行：
+先 `ssh` 進主機再執行（下面幾行直接貼在主機的 bash，不要整行包進 `ssh "…"`）：
 
 ```bash
-docker exec -i reward-bank python app.py add --kind school --subject ma --points 82 --title "一上 翰林 第 13 回" --date 2026-12-30 --turnin --photo < 1.jpg
+docker exec -i reward-bank python app.py add --kind school --subject ma --points 82 --title "一上 翰林 第 13 回" --date 2026-12-30 --photo < 1.jpg
 docker exec -i reward-bank python app.py photo --id 3 --title "一上 翰林 第 13 回" --stage graded < 2.jpg       # 補照片
 docker exec -i reward-bank python app.py corrected --id 3 --title "一上 翰林 第 13 回" --photo < 訂正.jpg      # 訂正完成，時間入帳
 docker exec reward-bank python app.py list                                                                     # 查編號、存款、照片
@@ -157,7 +167,7 @@ PARENT_PIN=… CHILD_PIN=… python app.py serve
 
 ### 重印價目表 PDF
 
-`web/public/price-list.pdf` 是事先用網站的列印樣式印好的檔。**改了圖解（`Guide.jsx`、`style.css`）或 `schema.sql` 的預設約定，一定要重印並一起 commit。**
+`web/public/price-list.pdf` 是事先用網站的列印樣式印好的檔。**改了圖解（`Guide.jsx`、`style.css`）或 `schema.sql` 的預設約定，一定要重印並一起 commit。** 例外：改的部分不影響列印（例如金幣的樣式），用改前、改後的程式各印一次、逐像素比對沒有差異，就不用重印。
 
 1. 打包前端，用全新的暫存資料夾開網站（約定才是預設值）：`DATA_DIR=$(mktemp -d) PORT=<空的 port> PARENT_PIN=… CHILD_PIN=… python app.py serve`
 2. 用 Playwright 以家長登入，等 `document.fonts.ready`（確認 Noto Sans TC 有從 Google Fonts 載到），再 `page.pdf({ path: 'web/public/price-list.pdf', preferCSSPageSize: true, printBackground: true })`。

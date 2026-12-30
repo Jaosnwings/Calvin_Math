@@ -265,6 +265,71 @@ class Bank(unittest.TestCase):
         app.init()
         self.assertEqual(self.tiers("home"), [(80, 10)])
 
+    def coins(self):
+        return self.do(app.state)["coins"]
+
+    def test_coins_once(self):
+        self.add("home", points=80, corrected=False)
+        self.assertEqual(self.coins(), 0)                       # 待訂正還不算
+        sid = self.do(app.state)["scores"][0]["id"]
+        self.do(app.corrected, sid)
+        self.assertEqual((self.coins(), self.bal()), (20, 20))
+        self.assertEqual(self.do(app.collect), 20)
+        self.assertEqual((self.coins(), self.bal()), (0, 20))   # 收金幣不動存款
+        self.assertEqual(self.do(app.collect), 0)
+        self.assertEqual(self.edit(points=90), 30)              # 改高只補差額
+        self.assertEqual(self.do(app.collect), 10)
+        self.edit(points=80)
+        self.assertEqual(self.coins(), 0)                       # 改低不重放
+        self.edit(corrected=False)
+        self.edit(points=90)
+        self.assertEqual(self.coins(), 0)                       # 取消訂正再訂正不重放
+
+    def test_coins_sum_matches_ledger(self):
+        self.add(points=100, title="滿分")                      # 40
+        self.add(points=55, turnin=True, title="交卷", corrected=False)      # 主動交 5
+        self.add("home", points=50, title="沒分鐘")             # 0
+        sid = [x for x in self.do(app.state)["scores"] if x["title"] == "交卷"][0]["id"]
+        self.assertEqual(self.coins(), 45)
+        self.do(app.corrected, sid)                             # 訂正獎勵 10
+        with app.tx() as c:
+            income = app.balance(c)                             # 還沒扣款，存款就是存入合計
+        self.assertEqual((self.coins(), income), (55, 55))
+        self.do(app.add_play, {"minutes": 30})
+        self.do(app.rules, {**RULES, "weights": {**RULES["weights"], "ma": 6}})
+        self.assertEqual(self.coins(), 55)                      # 扣款、改約定不算
+        self.assertEqual(self.do(app.collect), 55)
+        self.assertEqual(self.coins(), 0)
+
+    def test_coins_delete_and_reused_id(self):
+        drop = lambda c: c.execute("DELETE FROM score")
+        self.add()
+        self.do(drop)
+        self.assertEqual(self.coins(), 0)                       # 沒收就刪掉
+        self.add()
+        self.assertEqual(self.do(app.collect), 25)
+        first = self.do(app.state)["scores"][0]["id"]
+        self.do(drop)
+        self.add(title="另一張")
+        self.assertEqual((self.do(app.state)["scores"][0]["id"], self.coins()), (first, 25))
+
+    def test_coins_with_debt(self):
+        self.add()
+        self.do(app.add_play, {"minutes": 25})
+        self.do(app.collect)
+        self.edit(points=0)                                     # 改登記錯的，變成多用了
+        self.add(subject="sci", title="下一張")
+        s = self.do(app.state)
+        self.assertEqual((s["debt"], s["coins"]), (10, 5))      # 欠款中照樣可以收
+
+    def test_coins_old_db(self):
+        self.add()
+        with app.tx() as c:
+            c.execute("DROP TABLE coin")
+        app.init()
+        app.init()
+        self.assertEqual((self.bal(), self.coins()), (25, 25))
+
     def test_forgot_to_press_start(self):
         self.add()
         self.do(app.add_play, {"minutes": 10})
@@ -437,6 +502,19 @@ class Http(unittest.TestCase):
                              ("default-src 'none'; sandbox", "nosniff", "no-store"))
             self.assertEqual(self.req("GET", "/api/photos/2", role)[0], 404)
         self.assertEqual(json.loads(self.req("GET", "/api/state", "child")[2])["scores"][0]["photos"], [{"id": 1, "stage": "graded"}])
+
+    def test_coins(self):
+        with app.tx() as c:
+            app.corrected(c, 1)
+        state = lambda: json.loads(self.req("GET", "/api/state", "child")[2])
+        self.assertEqual(self.req("POST", "/api/coins")[0], 401)
+        self.assertEqual(self.req("POST", "/api/coins", "parent")[0], 403)
+        self.assertEqual(state()["coins"], 20)
+        for want in (20, 0):                                   # 第二次按拿不到
+            code, _, body = self.req("POST", "/api/coins", "child")
+            d = json.loads(body)
+            self.assertEqual((code, d["got"], d["coins"], d["balance"]), (200, want, 0, 20))
+        self.assertNotIn("got", state())
 
     def test_no_score_routes(self):
         with app.tx() as c:

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import Buddy from './Buddy.jsx'
+import Coins from './Coins.jsx'
 import Guide from './Guide.jsx'
 import './style.css'
 
@@ -112,7 +113,7 @@ function Hero({ s, call, load, busy, skew }) {
         {parent && s.debt > 0 && <p className="tag">多用了 {s.debt} 分鐘，之後存入會先補上</p>}
         {s.frozen > 0 && <p className="tag lock">訂正完還有 {s.frozen} 分鐘</p>}
         {wait.length > 0 && <p className="tag">{wait.reduce((t, p) => t + p.used, 0)} 分鐘等家長審核</p>}</div>
-      <div className="card play">
+      <div><div className="card play">
         {run ? <>
           <h2>遊戲中</h2><p className="clock" role="timer">{Math.floor(sec / 60)}:{pad(sec % 60)}</p>
           <p>還可以玩 {Math.floor(left / 60)} 分 {pad(left % 60)} 秒，用完會自動結束。</p>
@@ -123,6 +124,7 @@ function Hero({ s, call, load, busy, skew }) {
           <button className="btn go" disabled={busy || !can} onClick={() => call('POST', 'start', {}, '開始計時！')}>開始</button>
         </>}
       </div>
+        <Coins s={s} call={call} busy={busy} running={!!run} /></div>
     </div>
     <Scene bal={bal} unit={5} mood={run ? 'play' : bal ? 'hi' : 'zero'} />
   </header>

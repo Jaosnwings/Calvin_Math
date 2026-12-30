@@ -129,6 +129,25 @@ def frozen(c, r):
                      (r["subject"],)).fetchone()[0]
 
 
+# 每張考卷已入帳幾分鐘（和 balance() 的存入同一個算法）
+EARNED = ("SELECT s.id, CASE WHEN s.corrected_at IS NULL THEN 0 ELSE s.minutes END"
+          " + COALESCE((SELECT SUM(r.minutes) FROM score_reward r WHERE r.score_id=s.id),0) AS m FROM score s")
+
+
+def coins(c):
+    """入帳了但孩子還沒收金幣的分鐘數；只是畫面上的慶祝，不影響存款。"""
+    return c.execute(f"SELECT COALESCE(SUM(MAX(0, e.m - COALESCE(k.minutes,0))),0) FROM ({EARNED}) e "
+                     "LEFT JOIN coin k ON k.score_id=e.id").fetchone()[0]
+
+
+def collect(c):
+    """收金幣：同一個交易算出分鐘數並記下，兩台同時按只有一台拿得到。"""
+    got = coins(c)
+    c.execute(f"INSERT INTO coin(score_id,minutes) SELECT id, m FROM ({EARNED}) WHERE m>0 "
+              "ON CONFLICT(score_id) DO UPDATE SET minutes=max(minutes,excluded.minutes)")
+    return got
+
+
 def image_type(b):
     """看檔頭和檔尾認格式；不是完整的 JPEG／PNG／WebP 回 None。"""
     if b.startswith(b"\xff\xd8\xff") and b.endswith(b"\xff\xd9"):
@@ -181,6 +200,7 @@ def state(c):
         "now": now(), "today": datetime.now(TW).strftime("%Y-%m-%d"), "balance": max(0, balance(c)),
         "frozen": sum(frozen(c, r) for r in c.execute("SELECT * FROM score").fetchall()),
         "debt": max(0, -balance(c)),
+        "coins": coins(c),
         "used_total": sum(p["used"] if p["state"] == "wait" else p["approved_minutes"] for p in plays if p["state"] != "run"),
         "pdf_ok": pdf_ok(c),
         "setting": dict(c.execute("SELECT home_per_day FROM setting").fetchone()),
@@ -500,14 +520,19 @@ class Web(BaseHTTPRequestHandler):
         parent = {("POST", "api/plays", False): lambda c: add_play(c, d),
                   ("PUT", "api/plays", True): lambda c: review(c, rid, d),
                   ("PUT", "api/rules", False): lambda c: rules(c, d)}
+        child = {("POST", "api/coins", False): collect}
         if what in parent and role != "parent":
             raise Bad("這個動作只有家長可以做", 403)
-        f = anyone.get(what) or parent.get(what)
+        if what in child and role != "child":
+            raise Bad("金幣要用孩子的密碼登入才能收", 403)
+        f = anyone.get(what) or parent.get(what) or child.get(what)
         if not f:
             raise Bad("沒有這個網址", 404)
         with tx() as c:
-            f(c)
+            got = f(c)
             out = dict(state(c), role=role)
+            if what in child:
+                out["got"] = got
         self.send(200, out)
 
 
@@ -545,6 +570,8 @@ def main():
     if o.cmd == "serve":
         Web.auth = Auth()
         ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("PORT", 8000))), Web).serve_forever()
+    out = []          # 交易寫進資料庫後才印，免得印了「編號」卻沒存成
+    say = out.append
     try:
         img = read_photo() if o.cmd == "photo" or getattr(o, "photo", False) else None
         with tx() as c:
@@ -555,11 +582,11 @@ def main():
                 sid = save_score(c, vars(o))
                 if img:
                     add_photo(c, sid, "graded", img)
-                print(f"編號 {sid}")
+                say(f"編號 {sid}")
                 for r in same:
-                    print(f"注意：同一天同一科已有「{r['title']}」（編號 {r['id']}），請確認不是同一張")
+                    say(f"注意：同一天同一科已有「{r['title']}」（編號 {r['id']}），請確認不是同一張")
                 if not img:
-                    print("注意：這筆沒有照片")
+                    say("注意：這筆沒有照片")
             if o.cmd == "corrected":
                 named(c, sid, o.title)
                 if img:
@@ -568,24 +595,25 @@ def main():
             if o.cmd == "photo":
                 named(c, sid, o.title)
                 if not add_photo(c, sid, o.stage, img):
-                    print("這張照片已附過，沒有重複存")
+                    say("這張照片已附過，沒有重複存")
             if o.cmd == "edit":
                 edit(c, sid, o.title, vars(o))
             if o.cmd == "delete":
                 named(c, sid, o.title)
                 c.execute("DELETE FROM score WHERE id=?", (sid,))
-                print(f"已刪除編號 {sid}，照片一起刪掉了")
+                say(f"已刪除編號 {sid}，照片一起刪掉了")
             if img:
-                print(f"收到照片 {len(img)} bytes")
+                say(f"收到照片 {len(img)} bytes")
             asked = o.cmd == "corrected" or o.cmd == "add" and o.corrected or o.cmd == "edit" and o.corrected == "yes"
             if asked and not img and not c.execute("SELECT 1 FROM photo WHERE score_id=? AND stage='fixed'", (sid,)).fetchone():
-                print("注意：沒有訂正照")
+                say("注意：沒有訂正照")
             s = state(c)
-            print(f"目前存款 {s['balance']} 分鐘，另外有 {s['frozen']} 分鐘等訂正")
+            say(f"目前存款 {s['balance']} 分鐘，另外有 {s['frozen']} 分鐘等訂正")
             if o.cmd == "list":
-                print(json.dumps(state(c), ensure_ascii=False, indent=1))
+                say(json.dumps(state(c), ensure_ascii=False, indent=1))
     except Bad as e:
-        sys.exit(f"沒有登記：{e}")
+        sys.exit(f"沒有完成：{e}")
+    print("\n".join(out))
 
 
 if __name__ == "__main__":
