@@ -23,7 +23,9 @@ sys.path.insert(0, os.path.dirname(__file__))
 import b5  # noqa: E402
 from b5 import GRAY, H, M, T, W  # noqa: E402
 from make_science import NO_HEAD, layout, text_width  # noqa: E402
-from science_note_figs import FH, NOTE_FIGS, Pen  # noqa: E402
+from science_note_figs import FH, KEY, NOTE_FIGS, Pen  # noqa: E402
+
+TITLE = "#1565c0"                     # 標題用的藍色
 
 KW = re.compile(r"【(.+?)】")
 FOLD = H / 2
@@ -93,14 +95,14 @@ def draw_points(fig, points, blank, top, bottom, sizes=(10.5, 10, 9.5, 9, 8.5, 8
                 if is_blank:
                     b5.hline(fig, y - 0.03, M + INDENT + x + 0.04, M + INDENT + x + w - 0.04, color="black", lw=0.7)
                 else:
-                    T(fig, M + INDENT + x, y, text, size=size, bold=bold)
+                    T(fig, M + INDENT + x, y, text, size=size, bold=bold, color=KEY if bold else "black")
         y -= gap
     return y
 
 
 def header(fig, data, d):
     T(fig, M, H - 0.5, f"{data['章名'][d['章']]}｜{d['節']}", size=10, color="#222222")
-    T(fig, W - M, H - 0.5, f"課本 {d['頁']}", size=10, bold=True, ha="right")
+    T(fig, W - M, H - 0.5, src(d), size=10, bold=True, ha="right")
     b5.hline(fig, H - 0.6, color="#888888")
 
 
@@ -126,20 +128,25 @@ def word_bank(fig, words, seed):
     return 0.5 + box_h
 
 
+def src(d):
+    """出處：課本頁碼；沒有課本照片、依參考書寫的那幾節直接寫參考書。"""
+    return d["頁"] if d["頁"].startswith("參考書") else f"課本 {d['頁']}"
+
+
 def notes_page(book, data, d):
     """正面：上半頁圖解講義，下半頁同一張圖的填空版＋詞庫，中間是摺線。"""
     draw = NOTE_FIGS[d["圖"]]
     fig = b5.new_page()
     header(fig, data, d)
-    T(fig, M, H - 0.9, f"第 {d['天']} 天　{d['節']}　圖解講義", size=13, bold=True)
+    T(fig, M, H - 0.9, f"第 {d['天']} 天　{d['節']}　圖解講義", size=13, bold=True, color=TITLE)
     T(fig, W - M, H - 0.9, "日期：＿＿＿＿", size=9, ha="right")
-    T(fig, M, H - 1.13, f"看這張圖，對照課本 {d['頁']} 的{d['看圖']} → 沿虛線往後摺，看圖填空 → 翻回來對答案 → 做背面的短卷",
+    T(fig, M, H - 1.13, f"看這張圖，對照{src(d)} 的{d['看圖']} → 沿虛線往後摺，看圖填空 → 翻回來對答案 → 做背面的短卷",
       size=8, color=GRAY)
     draw(Pen(fig, H - 1.24 - FH, False))
 
     b5.hline(fig, FOLD, x0=0.15, x1=W - 0.15, color="#666666", lw=0.7, ls=(0, (4, 3)))
     T(fig, W / 2, FOLD - 0.12, "沿虛線往後摺，蓋住上面的圖", size=7, color=GRAY, ha="center")
-    T(fig, M, FOLD - 0.36, "蓋住上面，看圖填填看", size=11, bold=True)
+    T(fig, M, FOLD - 0.36, "蓋住上面，看圖填填看", size=11, bold=True, color=TITLE)
     T(fig, W - M, FOLD - 0.36, "填完翻回來，用紅筆對答案；錯的不要塗掉", size=8, color=GRAY, ha="right")
     pen = Pen(fig, FOLD - 0.44 - FH, True)
     draw(pen)
@@ -173,7 +180,7 @@ def text_pages(book, data):
             y = H - 0.65
         y -= 0.3
         T(fig, M, y, f"第 {d['天']} 天　{d['節']}", size=10.5, bold=True)
-        T(fig, M + 2.6, y, f"課本 {d['頁']}", size=8, color=GRAY)
+        T(fig, W - M, y, src(d), size=8, color=GRAY, ha="right")
         y = draw_points(fig, d["重點"], False, y - 0.02, y - need, sizes=(size,)) - 0.1
     b5.footer(fig, "Calvin 複習｜自然文字重點", book.n + 1)
     book.add(fig)
@@ -183,21 +190,20 @@ def quiz_page(book, data, d):
     qs = d["舊題"] + d["新題"]
     fig = b5.new_page()
     header(fig, data, d)
-    T(fig, M, H - 0.9, f"第 {d['天']} 天　{d['節']}　短卷", size=13, bold=True)
+    T(fig, M, H - 0.9, f"第 {d['天']} 天　{d['節']}　短卷", size=13, bold=True, color=TITLE)
     T(fig, W - M, H - 0.9, f"日期：＿＿＿＿　　得分：＿＿ / {len(qs)}", size=10, ha="right")
     T(fig, M, H - 1.13, "看完正面的圖、填完空再做。答案寫在括號裡，猜的在題號旁打「？」。做完用紅筆對答案，錯的不要塗掉。",
       size=8.5, color=GRAY)
-    size, width = 10.5, W - 2 * M - 0.36
-    lead = size / 72 * 1.62
-    blocks = []
-    for it in qs:
-        rows = layout(it, size, width)
-        blocks.append(rows)
     heads = ([("複習前幾天的", len(d["舊題"]))] if d["舊題"] else []) + [("今天這一節", len(d["新題"]))]
-    top, bottom = H - 1.3, 0.6
-    need = sum(len(b) for b in blocks) * lead + 0.3 * len(heads)
-    gap = min((top - bottom - need) / len(qs), 0.42)
-    if gap < 0.1:
+    top, bottom, width = H - 1.3, 0.6, W - 2 * M - 0.36
+    for size in (10.5, 10, 9.5, 9):                     # 題目多時字級縮到放得下
+        lead = size / 72 * 1.62
+        blocks = [layout(it, size, width) for it in qs]
+        need = sum(len(b) for b in blocks) * lead + 0.3 * len(heads)
+        gap = min((top - bottom - need) / len(qs), 0.42)
+        if gap >= 0.1:
+            break
+    else:
         raise SystemExit(f"第 {d['天']} 天短卷放不下一頁")
     y, i = top, 0
     for title, n in heads:
@@ -227,7 +233,7 @@ def answer_page(book, data):
     for d in data["天"]:
         y -= 0.34
         T(fig, M, y, f"第 {d['天']} 天　{d['節']}", size=10, bold=True)
-        T(fig, M + 2.4, y, f"課本 {d['頁']}", size=8, color=GRAY)
+        T(fig, W - M, y, src(d), size=8, color=GRAY, ha="right")
         y -= 0.25
         x = M
         for i, it in enumerate(d["舊題"] + d["新題"], 1):          # 代號後面印出選項文字，免得看錯行

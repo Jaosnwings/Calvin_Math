@@ -106,9 +106,26 @@ uv run python tools/stats.py
 
 ## 自然（2026-12-26 Jason 指定）
 - 自然的東西存在 `science/<段考>/`：`課本照片/`（檔名是課本頁碼）、`講義/`、`練習卷/`、`README.md`（段考範圍、精華重點、複習計畫）。目前是 `science/第三次段考/`（康軒版國一上生物第 4–6 章）。
-- 精華講義＋短卷：`uv run python tools/make_science_notes.py science/第三次段考/講義/第1週.yaml`。一天一張 B5 正反面：正面上半頁是**圖解講義**（重點標在圖上，由圖去記內容；2026-12-26 Jason 指定要圖文並茂）、下半頁是同一張圖的填空版加詞庫（沿虛線往後摺），背面短卷（一題一個括號，前 3 題是舊題；2026-12-26 Jason 不要「前、後」兩個括號），解答與文字重點整理在最後，選擇題的解答印「代號＋選項文字」。圖在 `tools/science_note_figs.py`（自繪灰階），YAML 每天用「圖」指定；新的一節要先畫圖。做法依 `docs/roundtable/2026-12-26_自然提分/01_roundtable.md`。
+- 精華講義＋短卷：`uv run python tools/make_science_notes.py science/第三次段考/講義/第1週.yaml`。一天一張 B5 正反面：正面上半頁是**圖解講義**（重點標在圖上，由圖去記內容；2026-12-26 Jason 指定要圖文並茂）、下半頁是同一張圖的填空版加詞庫（沿虛線往後摺），背面短卷（10 題，一題一個括號，前 3 題是舊題；2026-12-26 Jason 不要「前、後」兩個括號），解答與文字重點整理在最後，選擇題的解答印「代號＋選項文字」。「重點」要逐頁對照課本照片寫全（含探討活動、例題、延伸補充；2026-12-27 Jason 要求涵蓋該節課本所有內容），圖上放最常考的，其餘放文字重點整理。圖在 `tools/science_note_figs.py`（自繪**彩色**；2026-12-27 Jason 指定要彩色：關鍵字紅色粗體，木質部藍、韌皮部橘、形成層綠，同一種東西每張圖用同一個顏色），YAML 每天用「圖」指定；新的一節要先畫圖。做法依 `docs/roundtable/2026-12-26_自然提分/01_roundtable.md`。第 2 週（`第2週.yaml`）是 4-2、4-4、6-1、6-2、6-3；沒有課本照片的節（4-4、第 6 章）依 `參考書照片/` 的重點分析頁寫，YAML 的「頁」寫「參考書 P.…」。4-3 心臟這次不排（2026-12-30 Jason 轉述孩子說不考）。每週解答另存一頁 `第N週_短卷解答.pdf`（`pdfseparate -f 11 -l 11`）。
 - 練習卷：`uv run python tools/make_science.py <yaml>`，一張 10 題，圖在 `tools/science_figs.py`（自繪灰階示意圖）。
 - 內容一律以課本照片為準；沒有照片的頁不出題。
+
+## 電動時間銀行（`reward/`）
+- 考卷換遊戲時間的網站（React＋Python＋SQLite，一個容器）。規則、部署、AI 登記考卷的方式見 `reward/README.md`；六關紀錄放 `docs/gates/YYYY-MM-DD_主題.md`。
+- 測試站：`http://127.0.0.1:8099`（本機全新 volume 的測試容器；正式站是另一台主機，不可拿來測）。開一個全新資料庫：
+  ```bash
+  docker build -t reward-bank:test reward
+  docker rm -f rb; docker volume rm rb-data
+  docker run -d --name rb -v rb-data:/data -p 127.0.0.1:8099:8000 -e PARENT_PIN=<臨時> -e CHILD_PIN=<臨時> reward-bank:test
+  ```
+  只重建容器、保留資料：略過 `docker volume rm`。密碼用臨時的（家長至少 6 碼、孩子至少 4 碼），不寫進紀錄與 repo。雲端沙箱建映像要另外帶 proxy 憑證，憑證不進 repo。
+- ③④ 要跑的四個檢查：
+  ```bash
+  (cd reward && python3 -m unittest)
+  (cd reward/web && npm ci && npm run build)
+  python3 docs/rules/check_db_normal.py reward/schema.sql
+  python3 docs/lang/check_zh_hant.py reward/README.md reward/app.py reward/web/src CLAUDE.md
+  ```
 
 ## 共用工作規則（自動同步）
 
