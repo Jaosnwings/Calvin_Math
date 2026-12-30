@@ -45,6 +45,14 @@ CREATE TABLE IF NOT EXISTS score_reward (          -- 一張學校考卷，每�
   PRIMARY KEY (score_id, reward)
 );
 CREATE INDEX IF NOT EXISTS score_reward_reward ON score_reward(reward);
+CREATE TABLE IF NOT EXISTS photo (                 -- 考卷照片（證據）；刪考卷時一起刪
+  id INTEGER PRIMARY KEY,
+  score_id INTEGER NOT NULL REFERENCES score(id) ON DELETE CASCADE,  -- 參照 score.id
+  stage TEXT NOT NULL CHECK (stage IN ('graded','fixed')),           -- graded 批改照 / fixed 訂正照
+  added_at INTEGER NOT NULL,        -- 附上的時間（epoch 秒）
+  image BLOB NOT NULL               -- 照片本體；格式由檔頭判斷，不另存。放最後一欄，查清單時不必讀到
+);
+CREATE INDEX IF NOT EXISTS photo_score ON photo(score_id);
 CREATE TABLE IF NOT EXISTS play (
   id INTEGER PRIMARY KEY,
   started_at INTEGER NOT NULL,      -- 按開始的時間（epoch 秒）

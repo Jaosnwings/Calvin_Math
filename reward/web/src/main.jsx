@@ -164,44 +164,33 @@ function ReviewRow({ p, call, busy, done }) {
 
 function History({ s, parent, call, busy }) {
   const [edit, setEdit] = useState(null)
+  const [shown, setShown] = useState({})
   const nm = (l, c) => l.find(x => x.code === c)?.name
   const pass = k => s.kinds.find(x => x.code === k).pass_score
   const total = x => (x.corrected_at ? x.minutes : 0) + Object.values(x.rewards).reduce((t, n) => t + n, 0)
   const rows = [...s.scores.map(x => ({ ...x, t: x.exam_date, at: x.created_at, k: 's' })), ...s.plays.map(x => ({ ...x, t: x.day.slice(0, 10), at: x.started_at, k: 'p' }))]
     .sort((a, b) => b.t.localeCompare(a.t) || b.at - a.at)
   return <section><div className="wrap"><h2>存摺</h2>
-    {parent && (edit === 'new' ? <ScoreForm s={s} call={call} busy={busy} close={() => setEdit(null)} /> : <button className="btn" onClick={() => setEdit('new')}>手動登記考卷</button>)}
+    {parent && <p>加時間：把批改照片傳給 Claude</p>}
     {rows.length === 0 ? <p>還沒有紀錄。第一張考卷登記後會出現在這裡。</p> : <ul className="log">{rows.map(x => {
       const id = x.k + x.id
-      if (edit === id) return <li key={id} className="open">{x.k === 's' ? <ScoreForm s={s} x={x} call={call} busy={busy} close={() => setEdit(null)} /> : <ReviewRow p={x} call={call} busy={busy} done={() => setEdit(null)} />}</li>
+      if (edit === id) return <li key={id} className="open"><ReviewRow p={x} call={call} busy={busy} done={() => setEdit(null)} /></li>
       return <li key={id}><time>{slash(x.t)}</time>
         {x.k === 's' ? <p>{nm(s.subjects, x.subject)} {x.points} 分<small>{nm(s.kinds, x.kind)}・{x.title}{x.minutes ? '' : x.kind !== 'school' && x.points >= pass(x.kind) ? '・當天已存滿' : '・這次沒達標'}{s.rewards.filter(r => r.code in x.rewards).map(r => `・${r.name} +${x.rewards[r.code]}`)}{x.frozen > 0 && <mark>待訂正，訂正完 +{x.frozen}</mark>}</small></p>
           : <p>打電動<small>{x.state === 'run' ? '計時中' : x.state === 'wait' ? '等家長審核' : x.approved_minutes !== x.used ? `計時 ${x.used} 分，家長改為 ${x.approved_minutes} 分` : '家長已核准'}</small></p>}
         {x.state !== 'run' && <b className={x.k}>{x.k === 's' ? '+' + total(x) : (x.approved_minutes ?? x.used) ? '−' + (x.approved_minutes ?? x.used) : 0} 分</b>}
-        {parent && x.state !== 'run' && <div className="acts">{x.k === 's' && !x.corrected_at && <button className="btn go" disabled={busy} onClick={() => call('PUT', 'corrected/' + x.id, {}, x.frozen ? `訂正完成，存入 ${x.frozen} 分鐘。` : '已記為訂正完成。')}>訂正完成</button>}<button className="link" onClick={() => setEdit(id)}>修改</button></div>}</li>
+        {parent && x.k === 'p' && x.state !== 'run' && <div className="acts"><button className="link" onClick={() => setEdit(id)}>修改</button></div>}
+        {x.photos?.length > 0 && <div className="acts"><button className="link" aria-expanded={!!shown[x.id]} onClick={() => setShown({ ...shown, [x.id]: !shown[x.id] })}>{shown[x.id] ? '收起照片' : `看照片（${x.photos.length}）`}</button></div>}
+        {x.photos && shown[x.id] && <Photos list={x.photos} />}</li>
     })}</ul>}</div></section>
 }
 
-function ScoreForm({ s, x, call, busy, close }) {
-  const [f, setF] = useState({ kind: x?.kind || 'school', subject: x?.subject || 'ma', points: x?.points ?? '', title: x?.title || '', date: x?.exam_date || s.today, turnin: !!x && 'turnin' in x.rewards, corrected: !!x?.corrected_at && x.points !== 100 })
-  const [sure, setSure] = useState(false)
-  const on = k => e => setF({ ...f, [k]: e.target.value })
-  const go = async e => { e.preventDefault(); if (await call(x ? 'PUT' : 'POST', x ? 'scores/' + x.id : 'scores', { ...f, points: Number(f.points), turnin: f.kind === 'school' && f.turnin }, '已登記。')) close() }
-  const id = x?.id || 'new'
-  const same = s.scores.filter(r => r.subject === f.subject && r.exam_date === f.date && r.id !== x?.id)
-  const w = s.subjects.find(k => k.code === f.subject).weight, turnin = s.rewards.find(r => r.code === 'turnin')
-  const tick = (k, t) => <label className="tick"><input id={k + id} type="checkbox" checked={f[k]} onChange={e => setF({ ...f, [k]: e.target.checked })} />{t}</label>
-  return <form className="card grid" onSubmit={go}>
-    <label>種類<select id={'k-' + id} value={f.kind} onChange={e => setF({ ...f, kind: e.target.value, subject: e.target.value === 'word' ? 'ma' : f.subject })}>{s.kinds.map(k => <option key={k.code} value={k.code}>{k.name}</option>)}</select></label>
-    <label>科目<select id={'s-' + id} value={f.subject} onChange={on('subject')} disabled={f.kind === 'word'}>{s.subjects.map(k => <option key={k.code} value={k.code}>{k.name}</option>)}</select></label>
-    <label>分數<input id={'p-' + id} type="number" inputMode="decimal" min="0" max="100" step="0.5" value={f.points} onChange={on('points')} required /></label>
-    <label>考試日期<input id={'d-' + id} type="date" max={s.today} value={f.date} onChange={on('date')} required /></label>
-    <label className="wide">考卷名稱<input id={'t-' + id} maxLength="60" placeholder="例如：一上 翰林 第 13 回" value={f.title} onChange={on('title')} required /></label>
-    {same.length > 0 && <p className="wide tag">同一天同一科已有{same.map(r => `「${r.title}」`).join('')}，請確認不是同一張</p>}
-    <div className="wide acts">{f.kind === 'school' && tick('turnin', `主動交考卷 +${(f.subject === x?.subject ? x.rewards.turnin : null) ?? turnin.minutes * w} 分鐘`)}
-      {Number(f.points) !== 100 && tick('corrected', '已訂正完成（訂正完，時間才入帳）')}</div>
-    <div className="wide acts"><button className="btn go" disabled={busy}>儲存</button><button type="button" className="btn" onClick={close}>取消</button>
-      {x && <button type="button" className="btn stop" disabled={busy} onClick={async () => { if (!sure) return setSure(true); if (await call('DELETE', 'scores/' + x.id, null, '已刪除。')) close() }}>{sure ? '確定刪除？' : '刪除'}</button>}</div></form>
+function Photos({ list }) {
+  return <div className="wide">{[['graded', '批改'], ['fixed', '訂正']].map(([stage, name]) => {
+    const mine = list.filter(p => p.stage === stage)
+    return mine.length > 0 && <div key={stage}><small>{name}</small><div className="acts">{mine.map((p, i) =>
+      <a key={p.id} href={'/api/photos/' + p.id} target="_blank" rel="noreferrer"><img src={'/api/photos/' + p.id} alt={`${name}照片 ${i + 1}，點開看原圖`} style={{ display: 'block', maxWidth: '100%', maxHeight: 240 }} /></a>)}</div></div>
+  })}</div>
 }
 
 function Rules({ s, call, busy }) {
@@ -220,7 +209,7 @@ function Rules({ s, call, busy }) {
     {s.subjects.map(k => field('weights', k, '權重', 0, 50))}
     {s.rewards.map(k => field('rewards', k, '幾分鐘×權重', 0, 60))}
     <label>練習卷一天最多存幾張（0 是不限）<input id="home_per_day" type="number" min="0" max="20" value={f.home_per_day} onChange={e => setF({ ...f, home_per_day: e.target.value })} required /></label>
-    <p className="wide">只影響之後登記的考卷，已經存進去的不會變。</p>
+    <p className="wide">只影響之後登記的考卷，已經存進去的不會變。沒達標、還沒訂正的考卷，訂正獎勵按訂正當時的約定算。</p>
     <div className="wide acts"><button className="btn go" disabled={busy}>儲存</button><button type="button" className="btn" onClick={() => setF(null)}>取消</button></div></form>}</div></section>
 }
 

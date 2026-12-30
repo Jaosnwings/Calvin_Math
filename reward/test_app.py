@@ -1,5 +1,5 @@
 """uv run python -m unittest reward/test_app.py（或 cd reward 後 python -m unittest）"""
-import os, sys, tempfile, unittest
+import contextlib, io, json, os, sys, tempfile, threading, types, unittest, urllib.error, urllib.request
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).parent))
@@ -271,6 +271,182 @@ class Bank(unittest.TestCase):
         self.assertEqual(self.bal(), 15)
         with self.assertRaises(app.Bad):
             self.do(app.add_play, {"minutes": 16})
+
+
+def jpg(n=0, size=100):
+    """假照片：只有檔頭、檔尾是真的。"""
+    return b"\xff\xd8\xff" + bytes([n]) * size + b"\xff\xd9"
+
+
+class Cli(unittest.TestCase):
+    """照片與改資料的主機指令。"""
+    def setUp(self):
+        self.d = tempfile.TemporaryDirectory()
+        app.DATA = Path(self.d.name)
+        app.init()
+        self.addCleanup(self.d.cleanup)
+
+    def run_cli(self, *args, stdin=b""):
+        out = io.StringIO()
+        with patch.object(sys, "argv", ["app.py", *args]), contextlib.redirect_stdout(out), \
+                patch.object(sys, "stdin", types.SimpleNamespace(buffer=io.BytesIO(stdin))):
+            app.main()
+        return out.getvalue()
+
+    def refuse(self, why, *args, stdin=b""):
+        before = self.snapshot()
+        with self.assertRaises(SystemExit) as e:
+            self.run_cli(*args, stdin=stdin)
+        self.assertIn(why, str(e.exception.code))
+        self.assertEqual(self.snapshot(), before)          # 拒絕就什麼都不寫
+
+    def snapshot(self):
+        with app.tx() as c:
+            return [[tuple(r) for r in c.execute(f"SELECT * FROM {t} ORDER BY 1, 2")] for t in ("score", "score_reward", "photo")]
+
+    def state(self):
+        with app.tx() as c:
+            return app.state(c)
+
+    def add(self, title="第 13 回", points="80", kind="home", stdin=b"", *more):
+        return self.run_cli("add", "--kind", kind, "--subject", "ma", "--points", points, "--title", title,
+                            "--date", "2026-12-28", *(["--photo"] if stdin else []), *more, stdin=stdin)
+
+    def test_add_then_corrected(self):
+        out = self.add(stdin=jpg(1))
+        self.assertIn("編號 1", out)
+        self.assertIn("收到照片 105 bytes", out)
+        s = self.state()
+        self.assertEqual((s["balance"], s["frozen"], s["scores"][0]["photos"]), (0, 20, [{"id": 1, "stage": "graded"}]))
+        fix = ("corrected", "--id", "1", "--title", "第13回", "--photo")
+        self.refuse("不帶 --photo", *fix, stdin=jpg(1))          # 傳成批改照不能入帳
+        self.run_cli(*fix, stdin=jpg(2))
+        s = self.state()
+        self.assertEqual((s["balance"], [p["stage"] for p in s["scores"][0]["photos"]]), (20, ["graded", "fixed"]))
+        self.refuse("已經確認過訂正", *fix, stdin=jpg(2))
+        self.refuse("編號 1", "add", "--kind", "home", "--subject", "ma", "--points", "80", "--title", "第 13 回",
+                    "--date", "2026-12-28", "--photo", stdin=jpg(1))
+        self.refuse("編號 1「第 13 回」", "add", "--kind", "home", "--subject", "ma", "--points", "80", "--title", "另一個名稱",
+                    "--date", "2026-12-28", "--photo", stdin=jpg(1))
+
+    def test_corrected_with_existing_fixed_photo(self):
+        self.add(stdin=jpg(1))
+        self.run_cli("photo", "--id", "1", "--title", "第 13 回", "--stage", "fixed", stdin=jpg(2))
+        out = self.run_cli("corrected", "--id", "1", "--title", "第 13 回", "--photo", stdin=jpg(2))
+        self.assertNotIn("沒有訂正照", out)
+        self.assertEqual((self.state()["balance"], len(self.state()["scores"][0]["photos"])), (20, 2))
+
+    def test_warnings(self):
+        out = self.add()
+        self.assertIn("這筆沒有照片", out)
+        self.assertNotIn("沒有訂正照", out)
+        self.assertIn("沒有訂正照", self.run_cli("corrected", "--id", "1", "--title", "第 13 回"))
+        self.assertIn("沒有訂正照", self.add("b", "80", "home", b"", "--corrected"))
+        self.assertIn("沒有訂正照", self.run_cli("edit", "--id", "1", "--title", "第 13 回", "--corrected", "yes"))
+
+    def test_photo_command(self):
+        self.add(stdin=jpg(1))
+        photo = ("photo", "--id", "1", "--title", "第 13 回", "--stage")
+        self.assertIn("已附過", self.run_cli(*photo, "graded", stdin=jpg(1)))
+        self.refuse("批改照", *photo, "fixed", stdin=jpg(1))
+        self.refuse("名稱不符", "photo", "--id", "1", "--title", "別張", "--stage", "graded", stdin=jpg(2))
+        for n in range(2, 9):
+            self.run_cli(*photo, "graded", stdin=jpg(n))
+        self.refuse("最多 8 張", *photo, "graded", stdin=jpg(9))
+        self.assertIn("已附過", self.run_cli(*photo, "graded", stdin=jpg(8)))   # 先比對相同照片，再查張數
+        for n in range(10, 18):
+            self.run_cli(*photo, "fixed", stdin=jpg(n))                      # 訂正照另外算 8 張
+        self.assertEqual(len(self.state()["scores"][0]["photos"]), 16)
+
+    def test_bad_photos(self):
+        add = ("add", "--kind", "home", "--subject", "ma", "--points", "80", "--title", "a", "--date", "2026-12-28", "--photo")
+        self.refuse("-i", *add)
+        self.refuse("超過 2 MB", *add, stdin=jpg(size=app.PHOTO_MAX))
+        for bad in (b"<html></html>", b"<svg xmlns='http://www.w3.org/2000/svg'/>", b"%PDF-1.7", jpg()[:-2],
+                    b"\x89PNG\r\n\x1a\n" + b"x" * 20, b"RIFF\x20\0\0\0WEBPshort"):
+            self.refuse("只收完整的", *add, stdin=bad)
+        self.assertEqual(app.image_type(b"\x89PNG\r\n\x1a\n....IEND\xaeB`\x82"), "image/png")
+        self.assertEqual(app.image_type(b"RIFF\x08\0\0\0WEBPabcd"), "image/webp")
+
+    def test_edit(self):
+        self.add(points="100", kind="school", stdin=jpg(1))
+        edit = ("edit", "--id", "1", "--title", "第 13 回")
+        self.run_cli(*edit, "--points", "82")
+        s = self.state()
+        self.assertEqual((s["balance"], s["frozen"]), (0, 30))        # 滿分改成 82，要重新確認訂正
+        self.run_cli(*edit, "--corrected", "yes")
+        self.run_cli(*edit, "--new-title", "改名")
+        s = self.state()
+        self.assertEqual((s["balance"], s["scores"][0]["title"], s["scores"][0]["points"]), (30, "改名", 82))
+        self.run_cli("edit", "--id", "1", "--title", "改名", "--turnin", "yes")
+        self.refuse("--turnin no", "edit", "--id", "1", "--title", "改名", "--kind", "home")
+        self.run_cli("edit", "--id", "1", "--title", "改名", "--kind", "home", "--turnin", "no")
+        self.assertEqual(self.state()["balance"], 20)
+        self.refuse("名稱不符", "edit", "--id", "1", "--title", "第 13 回", "--points", "90")
+
+    def test_delete_removes_photos(self):
+        self.add(points="100", stdin=jpg(1))
+        self.refuse("名稱不符", "delete", "--id", "1", "--title", "別張")
+        self.run_cli("delete", "--id", "1", "--title", "第 13 回")
+        self.assertEqual(self.snapshot(), [[], [], []])
+        self.assertEqual(self.state()["balance"], 0)
+
+    def test_old_db_gets_photo_table(self):
+        self.add(points="100")
+        with app.tx() as c:
+            c.execute("DROP TABLE photo")
+        app.init()
+        app.init()
+        s = self.state()
+        self.assertEqual((s["balance"], s["scores"][0]["photos"]), (60, []))
+
+
+class Http(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.TemporaryDirectory()
+        app.DATA = Path(self.d.name)
+        app.init()
+        self.addCleanup(self.d.cleanup)
+        with patch.dict(os.environ, PARENT_PIN="parent-test", CHILD_PIN="kid1"):
+            auth = app.Auth()
+        web = type("Quiet", (app.Web,), {"auth": auth, "log_message": lambda *a: None})
+        srv = app.ThreadingHTTPServer(("127.0.0.1", 0), web)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close); self.addCleanup(srv.shutdown)
+        self.base = f"http://127.0.0.1:{srv.server_port}"
+        self.cookie = {r: "bank=" + auth.login(p) for r, p in (("parent", "parent-test"), ("child", "kid1"))}
+        with app.tx() as c:
+            sid = app.save_score(c, dict(kind="home", subject="ma", points=80, title="a", date="2026-12-28"))
+            app.add_photo(c, sid, "graded", jpg(1))
+
+    def req(self, method, path, role=None):
+        headers = {"Content-Type": "application/json", **({"Cookie": self.cookie[role]} if role else {})}
+        r = urllib.request.Request(self.base + path, method=method, headers=headers, data=b"{}" if method in ("POST", "PUT") else None)
+        try:
+            with urllib.request.urlopen(r) as res:
+                return res.status, res.headers, res.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.headers, e.read()
+
+    def test_photo(self):
+        self.assertEqual(self.req("GET", "/api/photos/1")[0], 401)
+        for role in ("parent", "child"):
+            code, h, body = self.req("GET", "/api/photos/1", role)
+            self.assertEqual((code, h["Content-Type"], body), (200, "image/jpeg", jpg(1)))
+            self.assertEqual((h["Content-Security-Policy"], h["X-Content-Type-Options"], h["Cache-Control"]),
+                             ("default-src 'none'; sandbox", "nosniff", "no-store"))
+            self.assertEqual(self.req("GET", "/api/photos/2", role)[0], 404)
+        self.assertEqual(json.loads(self.req("GET", "/api/state", "child")[2])["scores"][0]["photos"], [{"id": 1, "stage": "graded"}])
+
+    def test_no_score_routes(self):
+        with app.tx() as c:
+            before = app.state(c)["scores"]
+        for method, path in (("POST", "/api/scores"), ("PUT", "/api/scores/1"), ("DELETE", "/api/scores/1"), ("PUT", "/api/corrected/1")):
+            self.assertEqual(self.req(method, path)[0], 401, path)
+            for role in ("parent", "child"):
+                self.assertEqual(self.req(method, path, role)[0], 404, (method, path, role))
+        with app.tx() as c:
+            self.assertEqual(app.state(c)["scores"], before)
 
 
 class Login(unittest.TestCase):
