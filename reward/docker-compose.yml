@@ -1,0 +1,13 @@
+services:
+  reward-bank:
+    build: .
+    container_name: reward-bank
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      # 預設只開在主機本身；要讓家裡的手機連，由主機既有的反向代理轉進來
+      - "${BIND:-127.0.0.1}:${HOST_PORT:-8110}:8000"
+    volumes:
+      - bank-data:/data
+volumes:
+  bank-data:

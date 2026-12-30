@@ -1,0 +1,152 @@
+"""uv run python -m unittest reward/test_app.py（或 cd reward 後 python -m unittest）"""
+import os, sys, tempfile, unittest
+from pathlib import Path
+from unittest.mock import patch
+sys.path.insert(0, str(Path(__file__).parent))
+import app
+
+
+RULES = {"home_per_day": 2, "play_per_day": 0, "weights": {"zh": 5, "ma": 5, "en": 4, "sci": 1, "his": 1, "geo": 1, "civ": 1},
+         "rewards": {"turnin": 1, "fix": 2}, "tiers": [dict(kind="school", min_points=70, minutes=5),
+         dict(kind="school", min_points=80, minutes=6), dict(kind="school", min_points=90, minutes=8),
+         dict(kind="home", min_points=80, minutes=10)]}
+
+
+class Bank(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.TemporaryDirectory()
+        app.DATA = Path(self.d.name)
+        app.init()
+        self.t = 1_798_700_000
+        p = patch.object(app, "now", lambda: self.t); p.start(); self.addCleanup(p.stop); self.addCleanup(self.d.cleanup)
+
+    def do(self, f, *a):
+        with app.tx() as c:
+            return f(c, *a)
+
+    def add(self, kind="school", subject="ma", points=70, title="第 13 回", day="2026-12-28", **k):
+        """登記一張（預設已訂正），回傳存款增加幾分鐘。"""
+        b = self.bal()
+        self.do(app.save_score, dict(dict(kind=kind, subject=subject, points=points, title=title, date=day, corrected=True), **k))
+        return self.bal() - b
+
+    def bal(self):
+        return self.do(app.state)["balance"]
+
+    def test_tiers(self):
+        for i, (kind, sub, pts, want) in enumerate([
+                ("school", "ma", 70, 25), ("school", "ma", 79.5, 25), ("school", "zh", 80, 30), ("school", "ma", 90, 40),
+                ("school", "en", 70, 20), ("school", "en", 100, 32), ("home", "ma", 79, 0), ("home", "ma", 80, 10), ("home", "en", 100, 10), ("school", "sci", 75, 5), ("school", "geo", 95, 8), ("school", "civ", 50, 2),
+                ("school", "ma", 69.5, 10), ("school", "en", 0, 8)]):
+            self.assertEqual(self.add(kind, sub, pts, str(i)), want, (kind, sub, pts))
+
+    def test_locked_until_corrected(self):
+        self.assertEqual(self.add(points=85, corrected=False), 0)
+        s = self.do(app.state)
+        self.assertEqual((s["frozen"], s["scores"][0]["frozen"]), (30, 30))
+        with self.assertRaises(app.Bad):
+            self.do(app.start)
+        self.do(app.corrected, s["scores"][0]["id"])
+        s = self.do(app.state)
+        self.assertEqual((s["balance"], s["frozen"]), (30, 0))
+        with self.assertRaises(app.Bad):
+            self.do(app.corrected, s["scores"][0]["id"])
+        self.assertEqual(self.add(points=100, title="滿分", corrected=False), 40)
+
+    def test_failed_paper(self):
+        self.assertEqual(self.add(points=55, turnin=True, corrected=False), 5)
+        s = self.do(app.state)
+        self.assertEqual(s["frozen"], 10)
+        self.do(app.corrected, s["scores"][0]["id"])
+        self.assertEqual(self.bal(), 15)
+        with self.assertRaises(app.Bad):
+            self.add("home", title="x", turnin=True)
+
+    def test_edit_score_moves_reward(self):
+        self.add(points=55)
+        sid = self.do(app.state)["scores"][0]["id"]
+        self.do(app.save_score, dict(kind="school", subject="ma", points=75, title="第 13 回", date="2026-12-28", corrected=True), sid)
+        self.assertEqual(self.bal(), 25)      # 改成達標後，訂正獎勵收回，不會疊加
+
+    def test_same_paper_once(self):
+        self.add()
+        with self.assertRaises(app.Bad):
+            self.add(points=99)
+        self.assertEqual(self.bal(), 25)
+
+    def test_play_then_review(self):
+        self.add()
+        self.do(app.start)
+        with self.assertRaises(app.Bad):
+            self.do(app.start)
+        self.t += 601
+        self.do(app.stop)
+        s = self.do(app.state)
+        self.assertEqual((s["plays"][0]["used"], s["plays"][0]["state"], s["balance"]), (11, "wait", 14))
+        pid = s["plays"][0]["id"]
+        self.do(app.review, pid, {"minutes": 20})     # 家長改成 20 分鐘
+        self.assertEqual(self.bal(), 5)
+        with self.assertRaises(app.Bad):
+            self.do(app.review, pid, {"minutes": 26})  # 不會扣成負的
+        self.do(app.review, pid, {"minutes": 0})
+        self.assertEqual(self.bal(), 25)
+
+    def test_auto_stop(self):
+        self.add()
+        self.do(app.start)
+        self.t += 9999
+        s = self.do(app.state)
+        self.assertEqual((s["plays"][0]["state"], s["plays"][0]["used"], s["balance"]), ("wait", 25, 0))
+        with self.assertRaises(app.Bad):
+            self.do(app.start)
+
+    def test_rule_change_keeps_old(self):
+        self.add()
+        self.do(app.rules, {**RULES, "weights": {**RULES["weights"], "ma": 6}})
+        self.assertEqual(self.bal(), 25)
+        self.assertEqual(self.add(title="x"), 30)
+        bad = [dict(kind="school", min_points=70, minutes=5), dict(kind="school", min_points=90, minutes=4)]
+        with self.assertRaises(app.Bad):
+            self.do(app.rules, {**RULES, "tiers": bad + RULES["tiers"][3:]})
+        self.assertEqual(self.add(title="y", points=95), 48)   # 改失敗時原本的分級還在
+
+
+    def test_home_daily_cap(self):
+        self.assertEqual([self.add("home", points=90, title=t) for t in "abc"], [10, 10, 0])
+        self.assertEqual(self.add("home", points=90, title="d", day="2026-12-27"), 10)
+
+    def test_play_daily_cap(self):
+        for t in "ab":
+            self.add(title=t)
+        self.do(app.rules, {**RULES, "play_per_day": 30})
+        self.do(app.start)
+        self.t += 9999
+        s = self.do(app.state)
+        self.assertEqual((s["plays"][0]["used"], s["balance"], s["left_today"]), (30, 20, 0))
+        with self.assertRaises(app.Bad):
+            self.do(app.start)
+
+    def test_forgot_to_press_start(self):
+        self.add()
+        self.do(app.add_play, {"minutes": 10})
+        self.assertEqual(self.bal(), 15)
+        with self.assertRaises(app.Bad):
+            self.do(app.add_play, {"minutes": 16})
+
+
+class Login(unittest.TestCase):
+    def test_roles(self):
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, PARENT_PIN="parent-test", CHILD_PIN="kid1"):
+            app.DATA = Path(d)
+            a = app.Auth()
+            self.assertEqual(a.role("bank=" + a.login("kid1")), "child")
+            self.assertEqual(a.role("bank=" + a.login("parent-test")), "parent")
+            c = a.login("kid1").split(".")
+            self.assertIsNone(a.role(f"bank=parent.{c[1]}.{c[2]}"))
+            for _ in range(5):
+                self.assertRaises(app.Bad, a.login, "no")
+            self.assertRaises(app.Bad, a.login, "kid1")
+
+
+if __name__ == "__main__":
+    unittest.main()
