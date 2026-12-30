@@ -24,7 +24,7 @@ function App() {
   const [login, setLogin] = useState(false)
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
-  const [tab, setTab] = useState('bank')
+  const [tab, setTab] = useState('log')
   const skew = useRef(0)
   const seq = useRef(0)
   const writing = useRef(0)
@@ -62,28 +62,27 @@ function App() {
   const out = async () => {
     writing.current++; seq.current++   // 已送出的回應一律不再套用
     await api('POST', 'logout', {}).catch(() => {})
-    writing.current--; seq.current++; setS(null); setTab('bank'); setLogin(true)
+    writing.current--; seq.current++; setS(null); setTab('log'); setLogin(true)
   }
   const waiting = s.plays.filter(p => p.state === 'wait').length
-  const playing = s.plays.some(p => p.state === 'run')
   // 換身分登入後，原本停的分頁可能不存在（孩子沒有審核、約定）
-  const cur = !parent && (tab === 'review' || tab === 'rules') ? 'bank' : tab
+  const cur = !parent && (tab === 'review' || tab === 'rules') ? 'log' : tab
   const tabs = [
-    { key: 'bank', label: '電動銀行', badge: cur !== 'bank' && (playing ? '遊戲中' : s.coins > 0 && `+${s.coins}`) },
     { key: 'guide', label: '價目表' }, { key: 'log', label: '存摺' },
     ...parent ? [{ key: 'review', label: '審核', badge: waiting > 0 && waiting }, { key: 'rules', label: '約定' }] : []]
-  const pick = k => { setTab(k); window.scrollTo(0, 0) }
   // 面板一直掛著，切走只是藏起來，填到一半的表單不會不見
   const panel = (k, children) => <div role="tabpanel" id={'main-panel-' + k} aria-labelledby={'main-tab-' + k} className={'panel-' + k} hidden={cur !== k}>{children}</div>
   return <>
-    <nav className="bar"><div className="wrap"><h1>電動時間銀行</h1>
-      <Tabs name="main" label="分頁" tabs={tabs} value={cur} onChange={pick} panel={k => 'main-panel-' + k} /></div></nav>
     <main>
-      {panel('bank', <Hero s={s} call={call} load={load} busy={busy} skew={skew} active={cur === 'bank'} />)}
-      {panel('guide', <Guide s={s} />)}
-      {panel('log', cur === 'log' && <History s={s} parent={parent} call={call} busy={busy} />)}
-      {parent && panel('review', <Review s={s} call={call} busy={busy} />)}
-      {parent && panel('rules', <Rules s={s} call={call} busy={busy} />)}
+      <Hero s={s} call={call} load={load} busy={busy} skew={skew} />
+      <div className="bar"><div className="wrap">
+        <Tabs name="main" label="價目表和存摺" tabs={tabs} value={cur} onChange={setTab} panel={k => 'main-panel-' + k} /></div></div>
+      <div className="panels">
+        {panel('guide', <Guide s={s} />)}
+        {panel('log', cur === 'log' && <History s={s} parent={parent} call={call} busy={busy} />)}
+        {parent && panel('review', <Review s={s} call={call} busy={busy} />)}
+        {parent && panel('rules', <Rules s={s} call={call} busy={busy} />)}
+      </div>
     </main>
     <footer><button className="link" onClick={out}>登出（現在是{parent ? '家長' : '孩子'}）</button></footer>
     {msg && <div className="toast" role="status">{msg}</div>}
@@ -109,7 +108,7 @@ function useClock(on) {
   useEffect(() => { if (!on) return; const t = setInterval(() => tick(n => n + 1), 500); return () => clearInterval(t) }, [on])
 }
 
-function Hero({ s, call, load, busy, skew, active }) {
+function Hero({ s, call, load, busy, skew }) {
   const [show, setShow] = useState(null)     // 收取中，大數字正在跳
   const big = useRef(null)
   const run = s.plays.find(p => p.state === 'run')
@@ -126,6 +125,7 @@ function Hero({ s, call, load, busy, skew, active }) {
   const weekday = new Date(s.today + 'T12:00:00').getDay() % 6 !== 0
 
   return <header>
+    <h1 className="wrap">電動時間銀行</h1>
     <div className="wrap top">
       <div>
         <p className="big" ref={big} tabIndex={-1}><b>{bal}</b> 分鐘可以用</p>
@@ -134,7 +134,7 @@ function Hero({ s, call, load, busy, skew, active }) {
         {s.frozen > 0 && <p className="tag lock">訂正完還有 {s.frozen} 分鐘</p>}
         {wait.length > 0 && <p className="tag">{wait.reduce((t, p) => t + p.used, 0)} 分鐘等家長審核</p>}</div>
       <div>
-        <Coins s={s} call={call} busy={busy} running={!!run} active={active} setShow={setShow} big={big} />
+        <Coins s={s} call={call} busy={busy} running={!!run} setShow={setShow} big={big} />
         <div className="card play">
         {run ? <>
           <h2>遊戲中</h2><p className="clock" role="timer">{Math.floor(sec / 60)}:{pad(sec % 60)}</p>

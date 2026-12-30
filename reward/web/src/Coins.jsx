@@ -37,7 +37,7 @@ const ding = () => [1, 2.76, 5.4].forEach((r, k) => tone(1320 * r, 1320 * r, .7,
 const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 // show／setShow：收取過程中大數字要顯示的值（null 表示直接顯示最新的存款）
-export default function Coins({ s, call, busy, running, active, setShow, big }) {
+export default function Coins({ s, call, busy, running, setShow, big }) {
   const [win, setWin] = useState(null)     // 收完的結果：{ got, note }
   const [rain, setRain] = useState(0)      // 天上掉金幣：這次收到幾分鐘
   const [fly, setFly] = useState(null)     // 飛向大數字的金幣：{ style, n }
@@ -46,13 +46,12 @@ export default function Coins({ s, call, busy, running, active, setShow, big }) 
   const sending = useRef(null)             // 按下後、開跳前：大數字停在這個舊值
   const turn = useRef(0)                   // 第幾次按收取
   const here = useRef(false)
-  here.current = active && !running
+  here.current = !running
   const settle = () => { clearInterval(timer.current); setShow(sending.current); pending.current?.(); pending.current = null }
   const halt = () => { settle(); clearTimeout(timer.current); setFly(null) }
   useEffect(() => () => { clearInterval(timer.current); here.current = false }, [])
-  useEffect(() => { if (!active || running) { halt(); setRain(0) } }, [active, running])
-  // 切到別的分頁時不倒數，回來還看得到
-  useEffect(() => { if (!win || !active) return; const t = setTimeout(() => setWin(null), 6000); return () => clearTimeout(t) }, [win, active])
+  useEffect(() => { if (running) { halt(); setRain(0) } }, [running])
+  useEffect(() => { if (!win) return; const t = setTimeout(() => setWin(null), 6000); return () => clearTimeout(t) }, [win])
   useEffect(() => { if (!rain) return; const t = setTimeout(() => setRain(0), 2600); return () => clearTimeout(t) }, [rain])
   const parent = s.role === 'parent', n = s.coins
   const ready = !parent && !running && n > 0
