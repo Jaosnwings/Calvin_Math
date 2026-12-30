@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import Buddy from './Buddy.jsx'
 import Coins from './Coins.jsx'
 import Guide from './Guide.jsx'
+import Tabs from './Tabs.jsx'
 import './style.css'
 
 const pad = n => String(n).padStart(2, '0')
@@ -23,6 +24,7 @@ function App() {
   const [login, setLogin] = useState(false)
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
+  const [tab, setTab] = useState('bank')
   const skew = useRef(0)
   const seq = useRef(0)
   const writing = useRef(0)
@@ -60,14 +62,27 @@ function App() {
   const out = async () => {
     writing.current++; seq.current++   // 已送出的回應一律不再套用
     await api('POST', 'logout', {}).catch(() => {})
-    writing.current--; seq.current++; setS(null); setLogin(true)
+    writing.current--; seq.current++; setS(null); setTab('bank'); setLogin(true)
   }
+  const waiting = s.plays.filter(p => p.state === 'wait').length
+  const playing = s.plays.some(p => p.state === 'run')
+  const tabs = [
+    { key: 'bank', label: '電動銀行', badge: tab !== 'bank' && (playing ? '遊戲中' : s.coins > 0 && `+${s.coins}`) },
+    { key: 'guide', label: '價目表' }, { key: 'log', label: '存摺' },
+    ...parent ? [{ key: 'review', label: '審核', badge: waiting > 0 && waiting }, { key: 'rules', label: '約定' }] : []]
+  const pick = k => { setTab(k); window.scrollTo(0, 0) }
+  // 面板一直掛著，切走只是藏起來，填到一半的表單不會不見
+  const panel = (k, children) => <div role="tabpanel" id={'main-panel-' + k} aria-labelledby={'main-tab-' + k} className={'panel-' + k} hidden={tab !== k}>{children}</div>
   return <>
-    <Hero s={s} call={call} load={load} busy={busy} skew={skew} />
-    {parent && <Review s={s} call={call} busy={busy} />}
-    <Guide s={s} />
-    <History s={s} parent={parent} call={call} busy={busy} />
-    {parent && <Rules s={s} call={call} busy={busy} />}
+    <nav className="bar"><div className="wrap"><h1>電動時間銀行</h1>
+      <Tabs name="main" label="分頁" tabs={tabs} value={tab} onChange={pick} panel={k => 'main-panel-' + k} /></div></nav>
+    <main>
+      {panel('bank', <Hero s={s} call={call} load={load} busy={busy} skew={skew} active={tab === 'bank'} />)}
+      {panel('guide', <Guide s={s} />)}
+      {panel('log', tab === 'log' && <History s={s} parent={parent} call={call} busy={busy} />)}
+      {parent && panel('review', <Review s={s} call={call} busy={busy} />)}
+      {parent && panel('rules', <Rules s={s} call={call} busy={busy} />)}
+    </main>
     <footer><button className="link" onClick={out}>登出（現在是{parent ? '家長' : '孩子'}）</button></footer>
     {msg && <div className="toast" role="status">{msg}</div>}
   </>
@@ -92,7 +107,9 @@ function useClock(on) {
   useEffect(() => { if (!on) return; const t = setInterval(() => tick(n => n + 1), 500); return () => clearInterval(t) }, [on])
 }
 
-function Hero({ s, call, load, busy, skew }) {
+function Hero({ s, call, load, busy, skew, active }) {
+  const [show, setShow] = useState(null)     // 收取中，大數字正在跳
+  const big = useRef(null)
   const run = s.plays.find(p => p.state === 'run')
   const wait = s.plays.filter(p => p.state === 'wait')
   useClock(!!run)
@@ -101,30 +118,32 @@ function Hero({ s, call, load, busy, skew }) {
   const left = Math.max(0, full - sec)
   const over = !!run && left === 0
   useEffect(() => { if (over) load() }, [over, load])
-  const bal = run ? Math.ceil(left / 60) : s.balance
+  const bal = run ? Math.ceil(left / 60) : show ?? s.balance
   const parent = s.role === 'parent', can = s.balance
+  const collect = !can && s.coins > s.debt     // 收取之後才有得玩
   const weekday = new Date(s.today + 'T12:00:00').getDay() % 6 !== 0
 
   return <header>
     <div className="wrap top">
-      <div><h1>電動時間銀行</h1>
-        <p className="big"><b>{bal}</b> 分鐘可以用</p>
+      <div>
+        <p className="big" ref={big} tabIndex={-1}><b>{bal}</b> 分鐘可以用</p>
         <p className="used">已經用了 {s.used_total} 分鐘</p>
-        {parent && s.debt > 0 && <p className="tag">多用了 {s.debt} 分鐘，之後存入會先補上</p>}
+        {parent && s.debt > 0 && <p className="tag">多用了 {s.debt} 分鐘，之後收取會先補上</p>}
         {s.frozen > 0 && <p className="tag lock">訂正完還有 {s.frozen} 分鐘</p>}
         {wait.length > 0 && <p className="tag">{wait.reduce((t, p) => t + p.used, 0)} 分鐘等家長審核</p>}</div>
-      <div><div className="card play">
+      <div>
+        <Coins s={s} call={call} busy={busy} running={!!run} active={active} setShow={setShow} big={big} />
+        <div className="card play">
         {run ? <>
           <h2>遊戲中</h2><p className="clock" role="timer">{Math.floor(sec / 60)}:{pad(sec % 60)}</p>
           <p>還可以玩 {Math.floor(left / 60)} 分 {pad(left % 60)} 秒，用完會自動結束。</p>
           <button className="btn stop" disabled={busy} onClick={() => call('POST', 'stop', {}, '結束了！已送給家長審核。')}>結束</button>
         </> : <>
-          <h2>{can ? '準備好了嗎？' : '先來存時間！'}</h2>
-          <p>{can ? `最多可以玩 ${can} 分鐘。玩完要按結束。` : '考卷達標就會長出新的積木。'}{can > 0 && weekday && '今天是平日，約定是假日使用。'}</p>
+          <h2>{can ? '準備好了嗎？' : !collect ? '先來存時間！' : parent ? '等孩子收取後才能開始' : '先收取新時間！'}</h2>
+          <p>{can ? `最多可以玩 ${can} 分鐘。玩完要按結束。` : !collect ? '考卷達標就會長出新的積木。' : parent ? '孩子按了收取，時間才能用。' : '先按上面的收取按鈕。'}{can > 0 && weekday && '今天是平日，約定是假日使用。'}</p>
           <button className="btn go" disabled={busy || !can} onClick={() => call('POST', 'start', {}, '開始計時！')}>開始</button>
         </>}
-      </div>
-        <Coins s={s} call={call} busy={busy} running={!!run} /></div>
+      </div></div>
     </div>
     <Scene bal={bal} unit={5} mood={run ? 'play' : bal ? 'hi' : 'zero'} />
   </header>
@@ -164,35 +183,46 @@ function ReviewRow({ p, call, busy, done }) {
     <button className="btn go" disabled={busy}>{p.state === 'done' ? '更新' : '核准扣款'}</button></form>
 }
 
+const WEEK = '日一二三四五六'
+const weekOf = d => WEEK[new Date(d + 'T12:00:00').getDay()]
+
 function History({ s, parent, call, busy }) {
   const [edit, setEdit] = useState(null)
-  const [shown, setShown] = useState({})
+  const [sel, setSel] = useState(null)     // null：跟著最新的日期
   const nm = (l, c) => l.find(x => x.code === c)?.name
   const pass = k => s.kinds.find(x => x.code === k).pass_score
   const total = x => (x.corrected_at ? x.minutes : 0) + Object.values(x.rewards).reduce((t, n) => t + n, 0)
   const rows = [...s.scores.map(x => ({ ...x, t: x.exam_date, at: x.created_at, k: 's' })), ...s.plays.map(x => ({ ...x, t: x.day.slice(0, 10), at: x.started_at, k: 'p' }))]
     .sort((a, b) => b.t.localeCompare(a.t) || b.at - a.at)
+  const days = [...new Set(rows.map(x => x.t))]
+  const day = days.includes(sel) ? sel : days[0]
+  const short = d => `${slash(d.slice(0, 4) === s.today.slice(0, 4) ? d.slice(5) : d)} ${weekOf(d)}`
+  const change = d => { setSel(d); setEdit(null) }
   return <section><div className="wrap"><h2>存摺</h2>
     {parent && <p>加時間：把批改照片傳給 Claude</p>}
-    {rows.length === 0 ? <p>還沒有紀錄。第一張考卷登記後會出現在這裡。</p> : <ul className="log">{rows.map(x => {
-      const id = x.k + x.id
-      if (edit === id) return <li key={id} className="open"><ReviewRow p={x} call={call} busy={busy} done={() => setEdit(null)} /></li>
-      return <li key={id}><time>{slash(x.t)}</time>
-        {x.k === 's' ? <p>{nm(s.subjects, x.subject)} {x.points} 分<small>{nm(s.kinds, x.kind)}・{x.title}{x.minutes ? '' : x.kind !== 'school' && x.points >= pass(x.kind) ? '・當天已存滿' : '・這次沒達標'}{s.rewards.filter(r => r.code in x.rewards).map(r => `・${r.name} +${x.rewards[r.code]}`)}{x.frozen > 0 && <mark>待訂正，訂正完 +{x.frozen}</mark>}</small></p>
-          : <p>打電動<small>{x.state === 'run' ? '計時中' : x.state === 'wait' ? '等家長審核' : x.approved_minutes !== x.used ? `計時 ${x.used} 分，家長改為 ${x.approved_minutes} 分` : '家長已核准'}</small></p>}
-        {x.state !== 'run' && <b className={x.k}>{x.k === 's' ? '+' + total(x) : (x.approved_minutes ?? x.used) ? '−' + (x.approved_minutes ?? x.used) : 0} 分</b>}
-        {parent && x.k === 'p' && x.state !== 'run' && <div className="acts"><button className="link" onClick={() => setEdit(id)}>修改</button></div>}
-        {x.photos?.length > 0 && <div className="acts"><button className="link" aria-expanded={!!shown[x.id]} onClick={() => setShown({ ...shown, [x.id]: !shown[x.id] })}>{shown[x.id] ? '收起照片' : `看照片（${x.photos.length}）`}</button></div>}
-        {x.photos && shown[x.id] && <Photos list={x.photos} />}</li>
-    })}</ul>}</div></section>
+    {!day ? <p>還沒有紀錄。第一張考卷登記後會出現在這裡。</p> : <>
+      <Tabs name="day" label="日期" tabs={days.map(d => ({ key: d, label: short(d) }))} value={day} onChange={change} panel={() => 'day-panel'} />
+      <div role="tabpanel" id="day-panel" aria-labelledby={'day-tab-' + day}>
+        <h3>{+day.slice(0, 4)} 年 {+day.slice(5, 7)} 月 {+day.slice(8)} 日（星期{weekOf(day)}）</h3>
+        <ul className="log">{rows.filter(x => x.t === day).map(x => {
+          const id = x.k + x.id
+          if (edit === id) return <li key={id} className="open"><ReviewRow p={x} call={call} busy={busy} done={() => setEdit(null)} /></li>
+          return <li key={id}>
+            {x.k === 's' ? <p>{nm(s.subjects, x.subject)} {x.points} 分<small>{nm(s.kinds, x.kind)}・{x.title}{x.minutes ? '' : x.kind !== 'school' && x.points >= pass(x.kind) ? '・當天已存滿' : '・這次沒達標'}{s.rewards.filter(r => r.code in x.rewards).map(r => `・${r.name} +${x.rewards[r.code]}`)}{x.frozen > 0 && <mark>待訂正，訂正完 +{x.frozen}</mark>}{x.uncollected > 0 && <mark className="new">等待收取 +{x.uncollected}</mark>}</small></p>
+              : <p>打電動<small>{x.state === 'run' ? '計時中' : x.state === 'wait' ? '等家長審核' : x.approved_minutes !== x.used ? `計時 ${x.used} 分，家長改為 ${x.approved_minutes} 分` : '家長已核准'}</small></p>}
+            {x.state !== 'run' && <b className={x.k}>{x.k === 's' ? '+' + total(x) : (x.approved_minutes ?? x.used) ? '−' + (x.approved_minutes ?? x.used) : 0} 分</b>}
+            {parent && x.k === 'p' && x.state !== 'run' && <div className="acts"><button className="link" onClick={() => { setSel(day); setEdit(id) }}>修改</button></div>}
+            {x.photos?.length > 0 && <Photos list={x.photos} />}</li>
+        })}</ul></div></>}</div></section>
 }
 
 function Photos({ list }) {
-  return <div className="wide">{[['graded', '批改'], ['fixed', '訂正']].map(([stage, name]) => {
-    const mine = list.filter(p => p.stage === stage)
-    return mine.length > 0 && <div key={stage}><small>{name}</small><div className="acts">{mine.map((p, i) =>
-      <a key={p.id} href={'/api/photos/' + p.id} target="_blank" rel="noreferrer"><img src={'/api/photos/' + p.id} alt={`${name}照片 ${i + 1}，點開看原圖`} style={{ display: 'block', maxWidth: '100%', maxHeight: 240 }} /></a>)}</div></div>
-  })}</div>
+  return <div className="photos">{[['graded', '批改'], ['fixed', '訂正']].flatMap(([stage, name]) =>
+    list.filter(p => p.stage === stage).map((p, i, mine) => {
+      const label = mine.length > 1 ? `${name} ${i + 1}` : name
+      return <figure key={p.id}><figcaption>{label}</figcaption>
+        <a href={'/api/photos/' + p.id} target="_blank" rel="noreferrer"><img src={'/api/photos/' + p.id} loading="lazy" alt={`${label}照片，點開看原圖`} /></a></figure>
+    }))}</div>
 }
 
 function Rules({ s, call, busy }) {

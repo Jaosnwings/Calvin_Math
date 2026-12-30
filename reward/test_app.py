@@ -26,13 +26,29 @@ class Bank(unittest.TestCase):
             return f(c, *a)
 
     def add(self, kind="school", subject="ma", points=70, title="第 13 回", day="2026-12-28", **k):
-        """登記一張（預設已訂正），回傳存款增加幾分鐘。"""
+        """登記一張（預設已訂正），回傳帳面存款增加幾分鐘。"""
         b = self.bal()
         self.do(app.save_score, dict(dict(kind=kind, subject=subject, points=points, title=title, date=day, corrected=True), **k))
         return self.bal() - b
 
     def bal(self):
-        return self.do(app.state)["balance"]
+        """帳面存款：含孩子還沒收取的。畫面上可用的分鐘數是 state 的 balance。"""
+        return self.do(app.balance)
+
+    def shown(self):
+        """(可用, 欠款, 等待收取)；順便檢查三個數字和帳面對得起來。"""
+        s = self.do(app.state)
+        self.assertEqual(s["balance"] - s["debt"] + s["coins"], self.bal())
+        self.assertEqual(sum(x["uncollected"] for x in s["scores"]), s["coins"])
+        return s["balance"], s["debt"], s["coins"]
+
+    def start(self):
+        """先收取新時間，再按開始。"""
+        self.do(app.collect)
+        self.do(app.start)
+
+    def sid(self, title):
+        return next(x["id"] for x in self.do(app.state)["scores"] if x["title"] == title)
 
     def test_tiers(self):
         for i, (kind, sub, pts, want) in enumerate([
@@ -50,7 +66,7 @@ class Bank(unittest.TestCase):
             self.do(app.start)
         self.do(app.corrected, s["scores"][0]["id"])
         s = self.do(app.state)
-        self.assertEqual((s["balance"], s["frozen"]), (30, 0))
+        self.assertEqual((s["balance"], s["coins"], s["frozen"]), (0, 30, 0))
         with self.assertRaises(app.Bad):
             self.do(app.corrected, s["scores"][0]["id"])
         self.assertEqual(self.add(points=100, title="滿分", corrected=False), 40)
@@ -126,7 +142,7 @@ class Bank(unittest.TestCase):
     def test_used_total_skips_running(self):
         self.add()
         used = lambda: self.do(app.state)["used_total"]
-        self.do(app.start)
+        self.start()
         self.t += 61
         self.assertEqual(used(), 0)
         self.do(app.stop)
@@ -136,7 +152,7 @@ class Bank(unittest.TestCase):
 
     def test_play_then_review(self):
         self.add()
-        self.do(app.start)
+        self.start()
         with self.assertRaises(app.Bad):
             self.do(app.start)
         self.t += 601
@@ -153,7 +169,7 @@ class Bank(unittest.TestCase):
 
     def test_raise_other_play_while_running(self):
         self.add()                                    # 存 25
-        self.do(app.start)
+        self.start()
         self.t += 600
         self.do(app.stop)                             # 第一筆待審核 10 分
         first = self.do(app.state)["plays"][0]["id"]
@@ -169,7 +185,7 @@ class Bank(unittest.TestCase):
 
     def test_auto_stop(self):
         self.add()
-        self.do(app.start)
+        self.start()
         self.t += 9999
         s = self.do(app.state)
         self.assertEqual((s["plays"][0]["state"], s["plays"][0]["used"], s["balance"]), ("wait", 25, 0))
@@ -273,9 +289,9 @@ class Bank(unittest.TestCase):
         self.assertEqual(self.coins(), 0)                       # 待訂正還不算
         sid = self.do(app.state)["scores"][0]["id"]
         self.do(app.corrected, sid)
-        self.assertEqual((self.coins(), self.bal()), (20, 20))
+        self.assertEqual((self.shown(), self.bal()), ((0, 0, 20), 20))
         self.assertEqual(self.do(app.collect), 20)
-        self.assertEqual((self.coins(), self.bal()), (0, 20))   # 收金幣不動存款
+        self.assertEqual((self.shown(), self.bal()), ((20, 0, 0), 20))   # 收取不動帳面，只是變成可用
         self.assertEqual(self.do(app.collect), 0)
         self.assertEqual(self.edit(points=90), 30)              # 改高只補差額
         self.assertEqual(self.do(app.collect), 10)
@@ -320,7 +336,11 @@ class Bank(unittest.TestCase):
         self.edit(points=0)                                     # 改登記錯的，變成多用了
         self.add(subject="sci", title="下一張")
         s = self.do(app.state)
-        self.assertEqual((s["debt"], s["coins"]), (10, 5))      # 欠款中照樣可以收
+        self.assertEqual(self.shown(), (0, 15, 5))              # 欠款 ≥ 等待收取
+        with self.assertRaisesRegex(app.Bad, "存款是 0"):       # 收了也玩不到，不叫他先收取
+            self.do(app.start)
+        self.assertEqual(self.do(app.collect), 5)
+        self.assertEqual(self.shown(), (0, 10, 0))
 
     def test_coins_old_db(self):
         self.add()
@@ -329,6 +349,64 @@ class Bank(unittest.TestCase):
         app.init()
         app.init()
         self.assertEqual((self.bal(), self.coins()), (25, 25))
+
+    def test_start_uses_collected_only(self):
+        self.add(points=90, title="先收的")                     # 40
+        self.do(app.collect)
+        self.add(subject="sci", points=90, title="後來的")      # 8
+        self.assertEqual(self.shown(), (40, 0, 8))
+        self.do(app.start)
+        self.assertEqual(self.do(app.state)["plays"][0]["max_minutes"], 40)
+
+    def test_must_collect_before_start(self):
+        self.add()
+        self.assertEqual(self.shown(), (0, 0, 25))
+        with self.assertRaisesRegex(app.Bad, "先收取新時間"):
+            self.do(app.start)
+        self.assertEqual(self.do(app.state)["plays"], [])
+        self.do(app.collect)
+        self.do(app.start)
+        self.assertEqual(self.do(app.state)["plays"][0]["max_minutes"], 25)
+
+    def test_new_time_while_running(self):
+        self.add()
+        self.start()
+        self.t += 300
+        self.add(subject="sci", title="計時中")                 # 5
+        s = self.do(app.state)
+        self.assertEqual((s["coins"], s["debt"], s["plays"][0]["max_minutes"]), (5, 0, 25))
+        self.do(app.stop)
+        self.assertEqual(self.shown(), (20, 0, 5))
+
+    def test_parent_can_deduct_uncollected(self):
+        self.add(points=70, title="收過")                       # 25
+        self.do(app.collect)
+        self.do(app.add_play, {"minutes": 20})                  # 可用 5
+        self.add("home", points=80, title="沒收")               # 等待收取 20 → 帳面 25
+        self.assertEqual(self.shown(), (5, 0, 20))
+        with self.assertRaisesRegex(app.Bad, "最多只能扣 25 分鐘"):
+            self.do(app.add_play, {"minutes": 26})
+        self.do(app.add_play, {"minutes": 12})
+        self.assertEqual(self.shown(), (0, 7, 20))
+        self.do(app.collect)
+        self.assertEqual(self.shown(), (13, 0, 0))
+
+    def test_uncollected_edit_and_delete(self):
+        self.add()
+        self.do(app.collect)
+        self.add("home", points=80, title="b")
+        self.do(lambda c: c.execute("DELETE FROM score WHERE title='b'"))
+        self.assertEqual(self.shown(), (25, 0, 0))              # 沒收的刪掉，可用不動
+        self.add("home", points=90, title="c")
+        self.do(app.save_score, dict(kind="home", subject="ma", points=80, title="c", date="2026-12-28", corrected=True), self.sid("c"))
+        self.assertEqual(self.shown(), (25, 0, 20))             # 沒收的改低，等待收取減少
+        self.do(app.collect)
+        edit = lambda points: self.do(app.save_score, dict(kind="home", subject="ma", points=points, title="c",
+                                      date="2026-12-28", corrected=True), self.sid("c"))
+        edit(0)
+        self.assertEqual(self.shown(), (25, 0, 0))              # 收過的改低，可用減少
+        edit(80)
+        self.assertEqual(self.shown(), (45, 0, 0))              # 改回來直接加回，不必再收
 
     def test_forgot_to_press_start(self):
         self.add()
@@ -387,7 +465,7 @@ class Cli(unittest.TestCase):
         self.refuse("不帶 --photo", *fix, stdin=jpg(1))          # 傳成批改照不能入帳
         self.run_cli(*fix, stdin=jpg(2))
         s = self.state()
-        self.assertEqual((s["balance"], [p["stage"] for p in s["scores"][0]["photos"]]), (20, ["graded", "fixed"]))
+        self.assertEqual((s["coins"], [p["stage"] for p in s["scores"][0]["photos"]]), (20, ["graded", "fixed"]))
         self.refuse("已經確認過訂正", *fix, stdin=jpg(2))
         self.refuse("編號 1", "add", "--kind", "home", "--subject", "ma", "--points", "80", "--title", "第 13 回",
                     "--date", "2026-12-28", "--photo", stdin=jpg(1))
@@ -399,7 +477,7 @@ class Cli(unittest.TestCase):
         self.run_cli("photo", "--id", "1", "--title", "第 13 回", "--stage", "fixed", stdin=jpg(2))
         out = self.run_cli("corrected", "--id", "1", "--title", "第 13 回", "--photo", stdin=jpg(2))
         self.assertNotIn("沒有訂正照", out)
-        self.assertEqual((self.state()["balance"], len(self.state()["scores"][0]["photos"])), (20, 2))
+        self.assertEqual((self.state()["coins"], len(self.state()["scores"][0]["photos"])), (20, 2))
 
     def test_warnings(self):
         out = self.add()
@@ -442,12 +520,25 @@ class Cli(unittest.TestCase):
         self.run_cli(*edit, "--corrected", "yes")
         self.run_cli(*edit, "--new-title", "改名")
         s = self.state()
-        self.assertEqual((s["balance"], s["scores"][0]["title"], s["scores"][0]["points"]), (30, "改名", 82))
+        self.assertEqual((s["coins"], s["scores"][0]["title"], s["scores"][0]["points"]), (30, "改名", 82))
         self.run_cli("edit", "--id", "1", "--title", "改名", "--turnin", "yes")
         self.refuse("--turnin no", "edit", "--id", "1", "--title", "改名", "--kind", "home")
         self.run_cli("edit", "--id", "1", "--title", "改名", "--kind", "home", "--turnin", "no")
-        self.assertEqual(self.state()["balance"], 20)
+        self.assertEqual(self.state()["coins"], 20)
         self.refuse("名稱不符", "edit", "--id", "1", "--title", "第 13 回", "--points", "90")
+
+    def test_cli_report(self):
+        self.assertIn("目前存款 0 分鐘，孩子還沒收 0 分鐘，另外有 20 分鐘等訂正", self.add())
+        out = self.run_cli("corrected", "--id", "1", "--title", "第 13 回")
+        self.assertIn("目前存款 0 分鐘，孩子還沒收 20 分鐘", out)
+        with app.tx() as c:
+            app.collect(c)
+            app.add_play(c, {"minutes": 20})
+        out = self.add("b", "80", "home", b"", "--corrected")
+        self.assertIn("目前存款 0 分鐘，孩子還沒收 20 分鐘", out)
+        with app.tx() as c:
+            app.add_play(c, {"minutes": 7})
+        self.assertIn("目前存款 0 分鐘（要先補 7 分鐘），孩子還沒收 20 分鐘", self.run_cli("list"))
 
     def test_delete_removes_photos(self):
         self.add(points="100", stdin=jpg(1))
@@ -463,7 +554,7 @@ class Cli(unittest.TestCase):
         app.init()
         app.init()
         s = self.state()
-        self.assertEqual((s["balance"], s["scores"][0]["photos"]), (60, []))
+        self.assertEqual((s["coins"], s["scores"][0]["photos"]), (60, []))
 
 
 class Http(unittest.TestCase):
@@ -509,11 +600,14 @@ class Http(unittest.TestCase):
         state = lambda: json.loads(self.req("GET", "/api/state", "child")[2])
         self.assertEqual(self.req("POST", "/api/coins")[0], 401)
         self.assertEqual(self.req("POST", "/api/coins", "parent")[0], 403)
-        self.assertEqual(state()["coins"], 20)
+        self.assertEqual((state()["coins"], state()["balance"]), (20, 0))
+        code, _, body = self.req("POST", "/api/start", "child")
+        self.assertEqual((code, json.loads(body)["error"], state()["plays"]), (409, "先收取新時間，才能開始", []))
         for want in (20, 0):                                   # 第二次按拿不到
             code, _, body = self.req("POST", "/api/coins", "child")
             d = json.loads(body)
             self.assertEqual((code, d["got"], d["coins"], d["balance"]), (200, want, 0, 20))
+        self.assertEqual(self.req("POST", "/api/start", "child")[0], 200)
         self.assertNotIn("got", state())
 
     def test_no_score_routes(self):
