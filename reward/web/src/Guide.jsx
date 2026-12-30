@@ -17,7 +17,7 @@ const Step = ({ pic, title, sub }) => <li><div className="quest">{pic}<h3>{title
 export default function Guide({ s }) {
   const [school, home] = ['school', 'home'].map(c => s.kinds.find(k => k.code === c))
   const [turnin, fix] = ['turnin', 'fix'].map(c => s.rewards.find(r => r.code === c))
-  const cap = s.setting.home_per_day, day = s.setting.play_per_day
+  const cap = s.setting.home_per_day
   const levels = [...school.tiers].reverse()
   const cols = [
     ...levels.map((t, i) => ({ k: t.min_points, top: t.min_points + ' 分', sub: '以上', m: t.minutes, c: 'l' + Math.min(i, 2) })),
@@ -37,6 +37,6 @@ export default function Guide({ s }) {
     <h2>記住這幾件事</h2>
     <ul className="keep">
       <li>考不好，不會扣時間。</li><li>假日才可以玩。</li><li>同一張考卷只能存一次。</li><li>自己寫，不看答案。</li><li>忘了按開始，要告訴爸媽。</li>
-      {cap > 0 && <li>練習卷一天最多存 {cap} 張。</li>}{day > 0 && <li>一天最多玩 {day} 分鐘。</li>}
+      {cap > 0 && <li>練習卷一天最多存 {cap} 張。</li>}
     </ul></div></section>
 }

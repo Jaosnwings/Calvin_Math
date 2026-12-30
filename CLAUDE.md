@@ -108,6 +108,23 @@ uv run python tools/stats.py
 - 練習卷：`uv run python tools/make_science.py <yaml>`，一張 10 題，圖在 `tools/science_figs.py`（自繪灰階示意圖）。
 - 內容一律以課本照片為準；沒有照片的頁不出題。
 
+## 電動時間銀行（`reward/`）
+- 考卷換遊戲時間的網站（React＋Python＋SQLite，一個容器）。規則、部署、AI 登記考卷的方式見 `reward/README.md`；六關紀錄放 `docs/gates/YYYY-MM-DD_主題.md`。
+- 測試站：`http://127.0.0.1:8099`（本機全新 volume 的測試容器；正式站是另一台主機，不可拿來測）。開一個全新資料庫：
+  ```bash
+  docker build -t reward-bank:test reward
+  docker rm -f rb; docker volume rm rb-data
+  docker run -d --name rb -v rb-data:/data -p 127.0.0.1:8099:8000 -e PARENT_PIN=<臨時> -e CHILD_PIN=<臨時> reward-bank:test
+  ```
+  只重建容器、保留資料：略過 `docker volume rm`。密碼用臨時的（家長至少 6 碼、孩子至少 4 碼），不寫進紀錄與 repo。雲端沙箱建映像要另外帶 proxy 憑證，憑證不進 repo。
+- ③④ 要跑的四個檢查：
+  ```bash
+  (cd reward && python3 -m unittest)
+  (cd reward/web && npm ci && npm run build)
+  python3 docs/rules/check_db_normal.py reward/schema.sql
+  python3 docs/lang/check_zh_hant.py reward/README.md reward/app.py reward/web/src CLAUDE.md
+  ```
+
 ## 共用工作規則（自動同步）
 
 <!-- claude-workflow:start -->

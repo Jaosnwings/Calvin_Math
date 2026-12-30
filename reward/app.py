@@ -2,12 +2,12 @@
 
 網站：python app.py serve
 AI 登記考卷（只有主機上的人或 AI 能執行，網站上孩子沒有加分的入口）：
-  python app.py add --kind school --subject ma --points 82 --title "第 13 回" --date 2026-12-28
-  python app.py add --kind school --subject ma --points 55 --title "第 12 回" --date 2026-12-27 --turnin
+  python app.py add --kind school --subject ma --points 82 --title "一上 翰林 第 13 回" --date 2026-12-30
+  python app.py add --kind school --subject ma --points 55 --title "一上 翰林 第 12 回" --date 2026-12-30 --turnin
   python app.py corrected --id 3    # 確認訂正完成，時間才入帳
   python app.py list
 """
-import argparse, hashlib, hmac, json, os, secrets, sqlite3, sys, threading, time
+import argparse, hashlib, hmac, json, os, secrets, sqlite3, sys, threading, time, unicodedata
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -85,22 +85,10 @@ def frozen(c, r):
     """這張考卷訂正完可以拿到幾分鐘；已訂正就是 0。"""
     if r["corrected_at"]:
         return 0
-    if r["minutes"] or r["kind"] != "school" or r["points"] >= tiers(c, "school")[-1]["min_points"]:
+    if r["minutes"] or r["kind"] != "school":
         return r["minutes"]
     return c.execute("SELECT r.minutes * s.weight FROM reward r, subject s WHERE r.code='fix' AND s.code=?",
                      (r["subject"],)).fetchone()[0]
-
-
-def left_today(c):
-    """今天還能玩幾分鐘：存款和每日上限取小的。"""
-    b, cap = balance(c), c.execute("SELECT play_per_day FROM setting").fetchone()[0]
-    if cap:
-        t = datetime.fromtimestamp(now(), TW)
-        zero = int(t.replace(hour=0, minute=0, second=0).timestamp())
-        cap -= sum(used(p) if p["approved_minutes"] is None else p["approved_minutes"]
-                   for p in c.execute("SELECT * FROM play WHERE started_at>=?", (zero,)))
-        b = min(b, cap)
-    return max(0, b)
 
 
 def state(c):
@@ -112,8 +100,9 @@ def state(c):
     return {
         "now": now(), "today": datetime.now(TW).strftime("%Y-%m-%d"), "balance": max(0, balance(c)),
         "frozen": sum(frozen(c, r) for r in c.execute("SELECT * FROM score").fetchall()),
-        "debt": max(0, -balance(c)), "left_today": left_today(c),
-        "setting": dict(c.execute("SELECT home_per_day, play_per_day FROM setting").fetchone()),
+        "debt": max(0, -balance(c)),
+        "used_total": sum(p["used"] if p["state"] == "wait" else p["approved_minutes"] for p in plays if p["state"] != "run"),
+        "setting": dict(c.execute("SELECT home_per_day FROM setting").fetchone()),
         "rewards": [dict(r) for r in c.execute("SELECT * FROM reward ORDER BY code DESC")],
         "subjects": [dict(r) for r in c.execute("SELECT * FROM subject ORDER BY rowid")],
         "kinds": [dict(r, pass_score=tiers(c, r["code"])[-1]["min_points"],
@@ -143,6 +132,16 @@ def save_score(c, d, sid=None):
     title = str(d.get("title") or "").strip()[:60]
     if not title:
         raise Bad("要填考卷名稱，才能避免同一張登記兩次")
+    old = None
+    if sid is not None:
+        old = c.execute("SELECT * FROM score WHERE id=?", (sid,)).fetchone()
+        if not old:
+            raise Bad("找不到這筆考卷", 404)
+    plain = lambda t: "".join(unicodedata.normalize("NFKC", t).split())   # 只拿來比對，存的還是原名
+    for r in c.execute("SELECT title, exam_date FROM score WHERE subject=? AND id IS NOT ?", (s["code"], sid)):
+        if plain(r["title"]) == plain(title):
+            raise Bad(f"這張考卷已經登記過了（{r['exam_date']} 的「{r['title']}」）。"
+                      "如果是另一張，請把名稱寫清楚，例如加上學期、出處、回次", 409)
     try:
         day = date.fromisoformat(str(d.get("date")))
     except ValueError:
@@ -153,9 +152,6 @@ def save_score(c, d, sid=None):
     if d.get("turnin") and not school:
         raise Bad("主動交考卷的獎勵只給學校考卷")
     done = bool(d.get("corrected")) or pts == 100
-    want = {"turnin"} if d.get("turnin") else set()
-    if done and school and pts < tiers(c, "school")[-1]["min_points"]:
-        want.add("fix")
     st = c.execute("SELECT * FROM setting").fetchone()
     mins = next((t["minutes"] for t in tiers(c, k["code"]) if pts >= t["min_points"]), 0) * (s["weight"] if k["weighted"] else 1)
     if mins and k["code"] == "home" and st["home_per_day"]:
@@ -163,17 +159,19 @@ def save_score(c, d, sid=None):
                       (day.isoformat(), sid)).fetchone()[0]
         if n >= st["home_per_day"]:
             mins = 0          # 當天的練習卷已存滿：照樣登記，存 0 分鐘
+    # 種類、科目、分數沒改就沿用登記當下的分鐘數；練習卷換了日期要重算當天張數
+    if old and (old["kind"], old["subject"], old["points"]) == (k["code"], s["code"], pts) \
+            and (school or old["exam_date"] == day.isoformat()):
+        mins = old["minutes"]
+    want = {"turnin"} if d.get("turnin") else set()
+    if done and school and not mins:      # 這張沒存到分鐘數，訂正完才有訂正獎勵
+        want.add("fix")
     row = (k["code"], s["code"], title, day.isoformat(), pts)
     try:
         if sid is None:
             sid = c.execute("INSERT INTO score(kind,subject,title,exam_date,points,minutes,created_at,corrected_at) "
                             "VALUES (?,?,?,?,?,?,?,?)", (*row, mins, now(), now() if done else None)).lastrowid
         else:
-            old = c.execute("SELECT * FROM score WHERE id=?", (sid,)).fetchone()
-            if not old:
-                raise Bad("找不到這筆考卷", 404)
-            if (old["kind"], old["subject"], old["points"]) == (row[0], row[1], pts):
-                mins = old["minutes"]
             c.execute("UPDATE score SET kind=?,subject=?,title=?,exam_date=?,points=?,minutes=?,corrected_at=? WHERE id=?",
                       (*row, mins, (old["corrected_at"] or now()) if done else None, sid))
     except sqlite3.IntegrityError:
@@ -202,9 +200,9 @@ def start(c):
     close_expired(c)
     if c.execute("SELECT 1 FROM play WHERE ended_at IS NULL").fetchone():
         raise Bad("已經在計時了", 409)
-    b = left_today(c)
+    b = balance(c)
     if b <= 0:
-        raise Bad("今天的遊戲時間用完了" if balance(c) > 0 else "存款是 0，先存時間才能開始", 409)
+        raise Bad("存款是 0，先存時間才能開始", 409)
     c.execute("INSERT INTO play(started_at,max_minutes) VALUES (?,?)", (now(), b))
 
 
@@ -255,9 +253,7 @@ def rules(c, d):
         if not mine or any(a[0] == b[0] or a[1] >= b[1] for a, b in zip(mine, mine[1:])):
             raise Bad("每種考卷至少要有一級，而且分數越高，分鐘數要越多")
         c.executemany("INSERT INTO tier VALUES (?,?,?)", [(kind, *t) for t in mine])
-    c.execute("UPDATE setting SET home_per_day=?, play_per_day=?",
-              (integer(d.get("home_per_day"), 0, 20, "每天練習卷張數"),
-               integer(d.get("play_per_day"), 0, 1440, "每天最多分鐘數")))
+    c.execute("UPDATE setting SET home_per_day=?", (integer(d.get("home_per_day"), 0, 20, "每天練習卷張數"),))
 
 
 # ---- 網站 ----
@@ -283,7 +279,8 @@ class Auth:
                 raise Bad("密碼錯太多次，請一分鐘後再試", 429)
             for role, p in self.pins.items():
                 if hmac.compare_digest(p.encode(), pin.encode()):
-                    self.fails = 0
+                    if role == "parent":      # 孩子登入成功不歸零，不然可以一直猜家長密碼
+                        self.fails = 0
                     body = f"{role}.{now() + LOGIN_DAYS * 86400}"
                     return f"{body}.{self.sign(body)}"
             self.fails += 1
@@ -395,7 +392,7 @@ def main():
     sub.add_parser("list")
     n = sub.add_parser("add")
     n.add_argument("--kind", required=True, choices=["school", "home"], help="school 學校考卷／home 家裡練習卷")
-    n.add_argument("--subject", required=True, choices=["zh", "ma", "en", "sci", "his", "geo", "civ"])
+    n.add_argument("--subject", required=True, choices=["zh", "ma", "en", "sci", "soc", "geo", "civ"])
     n.add_argument("--points", required=True, type=float)
     n.add_argument("--title", required=True)
     n.add_argument("--date", required=True)
@@ -411,8 +408,8 @@ def main():
     try:
         with tx() as c:
             if o.cmd == "add":
-                same = c.execute("SELECT id, title FROM score WHERE kind=? AND subject=? AND exam_date=?",
-                                 (o.kind, o.subject, o.date)).fetchall()
+                same = c.execute("SELECT id, title FROM score WHERE subject=? AND exam_date=?",
+                                 (o.subject, o.date)).fetchall()
                 save_score(c, vars(o))
                 for r in same:
                     print(f"注意：同一天同一科已有「{r['title']}」（編號 {r['id']}），請確認不是同一張")

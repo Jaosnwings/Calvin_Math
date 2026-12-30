@@ -6,7 +6,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import app
 
 
-RULES = {"home_per_day": 2, "play_per_day": 0, "weights": {"zh": 5, "ma": 5, "en": 4, "sci": 1, "his": 1, "geo": 1, "civ": 1},
+RULES = {"home_per_day": 2, "weights": {"zh": 5, "ma": 5, "en": 4, "sci": 1, "soc": 1, "geo": 1, "civ": 1},
          "rewards": {"turnin": 1, "fix": 2}, "tiers": [dict(kind="school", min_points=70, minutes=5),
          dict(kind="school", min_points=80, minutes=6), dict(kind="school", min_points=90, minutes=8),
          dict(kind="home", min_points=80, minutes=10)]}
@@ -73,6 +73,44 @@ class Bank(unittest.TestCase):
         with self.assertRaises(app.Bad):
             self.add(points=99)
         self.assertEqual(self.bal(), 25)
+        for k in (dict(title="第13回"), dict(title="第\u3000１３ 回"), dict(day="2026-12-27"), dict(kind="home", points=90)):
+            with self.assertRaisesRegex(app.Bad, "2026-12-28", msg=str(k)):
+                self.add(**k)
+        self.assertEqual(self.bal(), 25)
+        self.assertEqual(self.add(subject="zh"), 25)          # 不同科可以同名
+        sid = [x for x in self.do(app.state)["scores"] if x["subject"] == "ma"][0]["id"]
+        self.do(app.save_score, dict(kind="school", subject="ma", points=70, title="第13回", date="2026-12-27", corrected=True), sid)
+        self.assertEqual(self.bal(), 50)                      # 改自己不會被自己擋
+
+    def test_pass_line_change_no_double(self):
+        self.add(points=72, corrected=False)
+        higher = [dict(t, min_points=75) if (t["kind"], t["min_points"]) == ("school", 70) else t for t in RULES["tiers"]]
+        self.do(app.rules, {**RULES, "tiers": higher})
+        s = self.do(app.state)
+        self.assertEqual(s["frozen"], 25)
+        self.do(app.corrected, s["scores"][0]["id"])
+        self.assertEqual(self.bal(), 25)
+
+    def test_move_home_date_recounts(self):
+        for t in "abc":
+            self.add("home", points=90, title=t)
+        sid = [x for x in self.do(app.state)["scores"] if x["title"] == "c"][0]["id"]
+        edit = dict(kind="home", subject="ma", points=90, title="c", corrected=True)
+        self.do(app.save_score, dict(edit, date="2026-12-28"), sid)
+        self.assertEqual(self.bal(), 20)
+        self.do(app.save_score, dict(edit, date="2026-12-27"), sid)
+        self.assertEqual(self.bal(), 30)
+
+    def test_used_total_skips_running(self):
+        self.add()
+        used = lambda: self.do(app.state)["used_total"]
+        self.do(app.start)
+        self.t += 61
+        self.assertEqual(used(), 0)
+        self.do(app.stop)
+        self.assertEqual(used(), 2)
+        self.do(app.review, self.do(app.state)["plays"][0]["id"], {"minutes": 7})
+        self.assertEqual(used(), 7)
 
     def test_play_then_review(self):
         self.add()
@@ -115,17 +153,6 @@ class Bank(unittest.TestCase):
         self.assertEqual([self.add("home", points=90, title=t) for t in "abc"], [10, 10, 0])
         self.assertEqual(self.add("home", points=90, title="d", day="2026-12-27"), 10)
 
-    def test_play_daily_cap(self):
-        for t in "ab":
-            self.add(title=t)
-        self.do(app.rules, {**RULES, "play_per_day": 30})
-        self.do(app.start)
-        self.t += 9999
-        s = self.do(app.state)
-        self.assertEqual((s["plays"][0]["used"], s["balance"], s["left_today"]), (30, 20, 0))
-        with self.assertRaises(app.Bad):
-            self.do(app.start)
-
     def test_forgot_to_press_start(self):
         self.add()
         self.do(app.add_play, {"minutes": 10})
@@ -143,9 +170,13 @@ class Login(unittest.TestCase):
             self.assertEqual(a.role("bank=" + a.login("parent-test")), "parent")
             c = a.login("kid1").split(".")
             self.assertIsNone(a.role(f"bank=parent.{c[1]}.{c[2]}"))
-            for _ in range(5):
+            for _ in range(4):
                 self.assertRaises(app.Bad, a.login, "no")
-            self.assertRaises(app.Bad, a.login, "kid1")
+            a.login("kid1")                              # 孩子登入不歸零
+            self.assertRaises(app.Bad, a.login, "no")    # 第 5 次
+            with self.assertRaises(app.Bad) as e:
+                a.login("parent-test")
+            self.assertEqual(e.exception.code, 429)
 
 
 if __name__ == "__main__":

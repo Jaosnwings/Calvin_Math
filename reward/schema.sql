@@ -1,6 +1,6 @@
 -- 電動時間銀行。餘額、使用分鐘數都用算的，不存（3NF）。
 CREATE TABLE IF NOT EXISTS subject (
-  code TEXT PRIMARY KEY,            -- zh ma en sci his geo civ
+  code TEXT PRIMARY KEY,            -- zh ma en sci soc geo civ
   name TEXT NOT NULL,
   weight INTEGER NOT NULL           -- 權重：學校考卷的獎勵都再乘上它
 );
@@ -17,8 +17,7 @@ CREATE TABLE IF NOT EXISTS tier (                  -- 分級：分數到 min_poi
 );
 CREATE TABLE IF NOT EXISTS setting (
   id INTEGER PRIMARY KEY CHECK (id = 1),
-  home_per_day INTEGER NOT NULL,    -- 家裡練習卷同一天最多幾張可以存時間；0 表示不限
-  play_per_day INTEGER NOT NULL     -- 一天最多玩幾分鐘；0 表示不限
+  home_per_day INTEGER NOT NULL     -- 家裡練習卷同一天最多幾張可以存時間；0 表示不限
 );
 CREATE TABLE IF NOT EXISTS score (
   id INTEGER PRIMARY KEY,
@@ -30,7 +29,7 @@ CREATE TABLE IF NOT EXISTS score (
   minutes INTEGER NOT NULL,         -- 快照：保留登記當下約定算出的分鐘數，之後改約定不影響
   created_at INTEGER NOT NULL,      -- 登記時間（epoch 秒）
   corrected_at INTEGER,             -- 確認訂正完成的時間（滿分登記時就填）；空白表示待訂正，minutes 還不能用
-  UNIQUE (kind, subject, title, exam_date)         -- 同一張考卷不能登記兩次
+  UNIQUE (subject, title)                          -- 同一科同名只能登記一次（去空白、全半形的比對在程式裡做）
 );
 CREATE INDEX IF NOT EXISTS score_kind ON score(kind);
 CREATE INDEX IF NOT EXISTS score_subject ON score(subject);
@@ -55,8 +54,8 @@ CREATE TABLE IF NOT EXISTS play (
   reviewed_at INTEGER               -- 家長審核時間
 );
 INSERT OR IGNORE INTO subject VALUES ('zh','國文',5),('ma','數學',5),('en','英文',4),
-  ('sci','自然',1),('his','歷史',1),('geo','地理',1),('civ','公民',1);
+  ('sci','自然',1),('soc','社會',1),('geo','地理',1),('civ','公民',1);
 INSERT OR IGNORE INTO exam_kind VALUES ('school','學校考卷',1),('home','家裡練習卷',0);
-INSERT OR IGNORE INTO setting VALUES (1,2,0);
+INSERT OR IGNORE INTO setting VALUES (1,2);
 INSERT INTO tier SELECT * FROM (VALUES ('school',70,5),('school',80,6),('school',90,8),('home',80,10)) WHERE NOT EXISTS (SELECT 1 FROM tier);
 INSERT OR IGNORE INTO reward VALUES ('turnin','主動交考卷',1),('fix','訂正完成',2);

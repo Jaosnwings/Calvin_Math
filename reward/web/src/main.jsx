@@ -95,13 +95,14 @@ function Hero({ s, call, load, busy, skew }) {
   const over = !!run && left === 0
   useEffect(() => { if (over) load() }, [over, load])
   const bal = run ? Math.ceil(left / 60) : s.balance
-  const parent = s.role === 'parent', can = s.left_today
+  const parent = s.role === 'parent', can = s.balance
   const weekday = new Date(s.today + 'T12:00:00').getDay() % 6 !== 0
 
   return <header>
     <div className="wrap top">
       <div><h1>電動時間銀行</h1>
         <p className="big"><b>{bal}</b> 分鐘可以用</p>
+        <p className="used">已經用了 {s.used_total} 分鐘</p>
         {parent && s.debt > 0 && <p className="tag">多用了 {s.debt} 分鐘，之後存入會先補上</p>}
         {s.frozen > 0 && <p className="tag lock">訂正完還有 {s.frozen} 分鐘</p>}
         {wait.length > 0 && <p className="tag">{wait.reduce((t, p) => t + p.used, 0)} 分鐘等家長審核</p>}</div>
@@ -111,8 +112,8 @@ function Hero({ s, call, load, busy, skew }) {
           <p>還可以玩 {Math.floor(left / 60)} 分 {pad(left % 60)} 秒，用完會自動結束。</p>
           <button className="btn stop" disabled={busy} onClick={() => call('POST', 'stop', {}, '結束了！已送給家長審核。')}>結束</button>
         </> : <>
-          <h2>{can ? '準備好了嗎？' : bal ? '今天玩夠了！' : '先來存時間！'}</h2>
-          <p>{can ? `今天最多可以玩 ${can} 分鐘。玩完要按結束。` : bal ? '剩下的存款明天還在。' : '考卷達標就會長出新的積木。'}{can > 0 && weekday && '今天是平日，約定是假日使用。'}</p>
+          <h2>{can ? '準備好了嗎？' : '先來存時間！'}</h2>
+          <p>{can ? `最多可以玩 ${can} 分鐘。玩完要按結束。` : '考卷達標就會長出新的積木。'}{can > 0 && weekday && '今天是平日，約定是假日使用。'}</p>
           <button className="btn go" disabled={busy || !can} onClick={() => call('POST', 'start', {}, '開始計時！')}>開始</button>
         </>}
       </div>
@@ -168,7 +169,7 @@ function History({ s, parent, call, busy }) {
       const id = x.k + x.id
       if (edit === id) return <li key={id} className="open">{x.k === 's' ? <ScoreForm s={s} x={x} call={call} busy={busy} close={() => setEdit(null)} /> : <ReviewRow p={x} call={call} busy={busy} done={() => setEdit(null)} />}</li>
       return <li key={id}><time>{slash(x.t)}</time>
-        {x.k === 's' ? <p>{nm(s.subjects, x.subject)} {x.points} 分<small>{nm(s.kinds, x.kind)}・{x.title}{x.minutes ? '' : x.points >= pass(x.kind) ? '・當天已存滿' : '・這次沒達標'}{s.rewards.filter(r => r.code in x.rewards).map(r => `・${r.name} +${x.rewards[r.code]}`)}{x.frozen > 0 && <mark>待訂正，訂正完 +{x.frozen}</mark>}</small></p>
+        {x.k === 's' ? <p>{nm(s.subjects, x.subject)} {x.points} 分<small>{nm(s.kinds, x.kind)}・{x.title}{x.minutes ? '' : x.kind === 'home' && x.points >= pass(x.kind) ? '・當天已存滿' : '・這次沒達標'}{s.rewards.filter(r => r.code in x.rewards).map(r => `・${r.name} +${x.rewards[r.code]}`)}{x.frozen > 0 && <mark>待訂正，訂正完 +{x.frozen}</mark>}</small></p>
           : <p>打電動<small>{x.state === 'run' ? '計時中' : x.state === 'wait' ? '等家長審核' : x.approved_minutes !== x.used ? `計時 ${x.used} 分，家長改為 ${x.approved_minutes} 分` : '家長已核准'}</small></p>}
         <b className={x.k}>{x.k === 's' ? '+' + total(x) : '−' + (x.approved_minutes ?? x.used)} 分</b>
         {parent && x.state !== 'run' && <div className="acts">{x.k === 's' && !x.corrected_at && <button className="btn go" disabled={busy} onClick={() => call('PUT', 'corrected/' + x.id, {}, x.frozen ? `訂正完成，存入 ${x.frozen} 分鐘。` : '已記為訂正完成。')}>訂正完成</button>}<button className="link" onClick={() => setEdit(id)}>修改</button></div>}</li>
@@ -181,6 +182,7 @@ function ScoreForm({ s, x, call, busy, close }) {
   const on = k => e => setF({ ...f, [k]: e.target.value })
   const go = async e => { e.preventDefault(); if (await call(x ? 'PUT' : 'POST', x ? 'scores/' + x.id : 'scores', { ...f, points: Number(f.points), turnin: f.kind === 'school' && f.turnin }, '已登記。')) close() }
   const id = x?.id || 'new'
+  const same = s.scores.filter(r => r.subject === f.subject && r.exam_date === f.date && r.id !== x?.id)
   const w = s.subjects.find(k => k.code === f.subject).weight, turnin = s.rewards.find(r => r.code === 'turnin')
   const tick = (k, t) => <label className="tick"><input id={k + id} type="checkbox" checked={f[k]} onChange={e => setF({ ...f, [k]: e.target.checked })} />{t}</label>
   return <form className="card grid" onSubmit={go}>
@@ -189,6 +191,7 @@ function ScoreForm({ s, x, call, busy, close }) {
     <label>分數<input id={'p-' + id} type="number" inputMode="decimal" min="0" max="100" step="0.5" value={f.points} onChange={on('points')} required /></label>
     <label>考試日期<input id={'d-' + id} type="date" max={s.today} value={f.date} onChange={on('date')} required /></label>
     <label className="wide">考卷名稱<input id={'t-' + id} maxLength="60" placeholder="例如：第 13 回" value={f.title} onChange={on('title')} required /></label>
+    {same.length > 0 && <p className="wide tag">同一天同一科已有{same.map(r => `「${r.title}」`).join('')}，請確認不是同一張</p>}
     <div className="wide acts">{f.kind === 'school' && tick('turnin', `主動交考卷 +${x?.rewards.turnin ?? turnin.minutes * w} 分鐘`)}
       {Number(f.points) !== 100 && tick('corrected', '已訂正完成（訂正完，時間才入帳）')}</div>
     <div className="wide acts"><button className="btn go" disabled={busy}>儲存</button><button type="button" className="btn" onClick={close}>取消</button>
@@ -197,9 +200,9 @@ function ScoreForm({ s, x, call, busy, close }) {
 
 function Rules({ s, call, busy }) {
   const [f, setF] = useState(null)
-  const init = () => ({ tiers: s.kinds.flatMap(k => k.tiers.map(t => ({ ...t, kind: k.code }))), home_per_day: s.setting.home_per_day, play_per_day: s.setting.play_per_day, rewards: Object.fromEntries(s.rewards.map(x => [x.code, x.minutes])), weights: Object.fromEntries(s.subjects.map(x => [x.code, x.weight])) })
+  const init = () => ({ tiers: s.kinds.flatMap(k => k.tiers.map(t => ({ ...t, kind: k.code }))), home_per_day: s.setting.home_per_day, rewards: Object.fromEntries(s.rewards.map(x => [x.code, x.minutes])), weights: Object.fromEntries(s.subjects.map(x => [x.code, x.weight])) })
   const num = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Number(v)]))
-  const go = async e => { e.preventDefault(); if (await call('PUT', 'rules', { tiers: f.tiers.map(t => ({ kind: t.kind, min_points: Number(t.min_points), minutes: Number(t.minutes) })), home_per_day: Number(f.home_per_day), play_per_day: Number(f.play_per_day), rewards: num(f.rewards), weights: num(f.weights) }, '約定已更新。')) setF(null) }
+  const go = async e => { e.preventDefault(); if (await call('PUT', 'rules', { tiers: f.tiers.map(t => ({ kind: t.kind, min_points: Number(t.min_points), minutes: Number(t.minutes) })), home_per_day: Number(f.home_per_day), rewards: num(f.rewards), weights: num(f.weights) }, '約定已更新。')) setF(null) }
   const tier = (i, k, v) => setF({ ...f, tiers: f.tiers.map((t, j) => j === i ? { ...t, [k]: v } : t) })
   const field = (g, x, tail, min, max) => <label key={x.code}>{x.name}{tail}<input id={g + x.code} type="number" min={min} max={max} value={f[g][x.code]} onChange={e => setF({ ...f, [g]: { ...f[g], [x.code]: e.target.value } })} required /></label>
   return <section className="review"><div className="wrap"><h2>約定</h2>{!f ? <button className="btn" onClick={() => setF(init())}>修改約定</button> : <form className="card grid" onSubmit={go}>
@@ -210,7 +213,7 @@ function Rules({ s, call, busy }) {
       <button type="button" className="link" onClick={() => setF({ ...f, tiers: [...f.tiers, { kind: k.code, min_points: '', minutes: '' }] })}>加一級</button></fieldset>)}
     {s.subjects.map(k => field('weights', k, '權重', 0, 50))}
     {s.rewards.map(k => field('rewards', k, '幾分鐘×權重', 0, 60))}
-    {[['home_per_day', '練習卷一天最多存幾張（0 是不限）', 20], ['play_per_day', '一天最多玩幾分鐘（0 是不限）', 1440]].map(([k, t, max]) => <label key={k}>{t}<input id={k} type="number" min="0" max={max} value={f[k]} onChange={e => setF({ ...f, [k]: e.target.value })} required /></label>)}
+    <label>練習卷一天最多存幾張（0 是不限）<input id="home_per_day" type="number" min="0" max="20" value={f.home_per_day} onChange={e => setF({ ...f, home_per_day: e.target.value })} required /></label>
     <p className="wide">只影響之後登記的考卷，已經存進去的不會變。</p>
     <div className="wide acts"><button className="btn go" disabled={busy}>儲存</button><button type="button" className="btn" onClick={() => setF(null)}>取消</button></div></form>}</div></section>
 }
