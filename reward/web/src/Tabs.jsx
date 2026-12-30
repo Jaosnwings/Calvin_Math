@@ -12,6 +12,6 @@ export default function Tabs({ name, label, tabs, value, onChange, panel }) {
   return <div className={'tabs ' + name} role="tablist" aria-label={label} onKeyDown={move}>
     {tabs.map(t => <button type="button" role="tab" key={t.key} id={`${name}-tab-${t.key}`} aria-selected={t.key === value}
       aria-controls={panel(t.key)} tabIndex={t.key === value ? 0 : -1} onClick={() => onChange(t.key)}>
-      {t.label}{t.badge && <em>{t.badge}</em>}</button>)}
+      <span>{t.label}</span>{t.badge && <em>{t.badge}</em>}</button>)}
   </div>
 }

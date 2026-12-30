@@ -170,6 +170,43 @@ def image_type(b):
     return None
 
 
+def image_size(b):
+    """照片的寬高（像素），網頁先照比例留位置；讀不出來回 None。"""
+    n = lambda i, j, order="big": int.from_bytes(b[i:j], order)
+    w = h = 0
+    if b[:4] == b"\x89PNG":
+        w, h = n(16, 20), n(20, 24)
+    elif b[:2] == b"\xff\xd8":
+        i = 2
+        while i + 9 <= len(b) and b[i] == 0xff:
+            if 0xc0 <= b[i + 1] <= 0xcf and b[i + 1] not in (0xc4, 0xc8, 0xcc):    # SOF 段記著寬高
+                w, h = n(i + 7, i + 9), n(i + 5, i + 7)
+                break
+            i += 1 if b[i + 1] == 0xff else 2 + n(i + 2, i + 4)
+    elif b[12:16] == b"VP8X":
+        w, h = n(24, 27, "little") + 1, n(27, 30, "little") + 1
+    elif b[12:16] == b"VP8 ":
+        w, h = n(26, 28, "little") & 0x3fff, n(28, 30, "little") & 0x3fff
+    elif b[12:16] == b"VP8L":
+        v = n(21, 25, "little")
+        w, h = (v & 0x3fff) + 1, (v >> 14 & 0x3fff) + 1
+    return (w, h) if w and h else None
+
+
+SIZES = {}      # 寬高只放記憶體：state 每 15 秒讀一次，不要每次都讀整張照片
+
+
+def photos(c, sid):
+    """一張考卷的照片清單；認得出寬高的多帶 w、h。"""
+    out = []
+    for p in c.execute("SELECT id, stage, added_at, length(image) AS n FROM photo WHERE score_id=? ORDER BY id", (sid,)).fetchall():
+        key = (str(DATA), p["id"], p["added_at"], p["n"])
+        if key not in SIZES:
+            SIZES[key] = image_size(c.execute("SELECT image FROM photo WHERE id=?", (p["id"],)).fetchone()[0])
+        out.append(dict(id=p["id"], stage=p["stage"], **dict(zip("wh", SIZES[key] or ()))))
+    return out
+
+
 def read_photo():
     """從標準輸入讀一張照片。要在開交易之前讀完，傳得慢才不會鎖住網站。"""
     b = sys.stdin.buffer.read(PHOTO_MAX + 1)
@@ -222,8 +259,7 @@ def state(c):
                        tiers=[{"min_points": t["min_points"], "minutes": t["minutes"]} for t in tiers(c, r["code"])])
                   for r in c.execute("SELECT * FROM exam_kind ORDER BY rowid").fetchall()],
         "scores": [dict(r, frozen=frozen(c, r), uncollected=mine[r["id"]], rewards={x["reward"]: x["minutes"] for x in c.execute(
-            "SELECT * FROM score_reward WHERE score_id=?", (r["id"],))}, photos=[dict(x) for x in c.execute(
-            "SELECT id, stage FROM photo WHERE score_id=? ORDER BY id", (r["id"],))])
+            "SELECT * FROM score_reward WHERE score_id=?", (r["id"],))}, photos=photos(c, r["id"]))
             for r in c.execute("SELECT * FROM score ORDER BY exam_date DESC, id DESC").fetchall()],
         "plays": plays,
     }

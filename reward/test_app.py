@@ -455,6 +455,15 @@ class Cli(unittest.TestCase):
         return self.run_cli("add", "--kind", kind, "--subject", "ma", "--points", points, "--title", title,
                             "--date", "2026-12-28", *(["--photo"] if stdin else []), *more, stdin=stdin)
 
+    def test_photo_size(self):
+        """網頁靠寬高先留位置；假照片讀不出來就不帶。"""
+        real = (b"\xff\xd8\xff\xe0\x00\x04ab\xff\xc0\x00\x0b\x08" + (1086).to_bytes(2, "big")
+                + (1600).to_bytes(2, "big") + b"\x01\x01\x11\x00\xff\xd9")
+        png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + (30).to_bytes(4, "big") + (40).to_bytes(4, "big")
+        self.assertEqual((app.image_size(real), app.image_size(png), app.image_size(jpg(1))), ((1600, 1086), (30, 40), None))
+        self.add(stdin=real)
+        self.assertEqual(self.state()["scores"][0]["photos"], [{"id": 1, "stage": "graded", "w": 1600, "h": 1086}])
+
     def test_add_then_corrected(self):
         out = self.add(stdin=jpg(1))
         self.assertIn("編號 1", out)

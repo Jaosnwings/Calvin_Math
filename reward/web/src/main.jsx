@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import Buddy from './Buddy.jsx'
 import Coins from './Coins.jsx'
@@ -178,10 +178,11 @@ function AddPlay({ call, busy }) {
 }
 function ReviewRow({ p, call, busy, done }) {
   const [m, setM] = useState(String(p.approved_minutes ?? p.used))
+  const uid = useId()     // 同一筆在審核和存摺各有一份表單
   const go = async e => { e.preventDefault(); if (await call('PUT', 'plays/' + p.id, { minutes: Number(m) }, `已扣 ${Number(m)} 分鐘。`)) done?.() }
   return <form className="card rev" onSubmit={go}>
     <p><b>{slash(p.day)} 開始</b><br />計時 {p.used} 分鐘</p>
-    <label>實際扣幾分鐘<input id={'rev-' + p.id} type="number" inputMode="numeric" min="0" max="1440" value={m} onChange={e => setM(e.target.value)} required /></label>
+    <label>實際扣幾分鐘<input id={uid} type="number" inputMode="numeric" min="0" max="1440" value={m} onChange={e => setM(e.target.value)} required /></label>
     <button className="btn go" disabled={busy}>{p.state === 'done' ? '更新' : '核准扣款'}</button></form>
 }
 
@@ -222,8 +223,8 @@ function Photos({ list }) {
   return <div className="photos">{[['graded', '批改'], ['fixed', '訂正']].flatMap(([stage, name]) =>
     list.filter(p => p.stage === stage).map((p, i, mine) => {
       const label = mine.length > 1 ? `${name} ${i + 1}` : name
-      return <figure key={p.id}><figcaption>{label}</figcaption>
-        <a href={'/api/photos/' + p.id} target="_blank" rel="noreferrer"><img src={'/api/photos/' + p.id} loading="lazy" alt={`${label}照片，點開看原圖`} /></a></figure>
+      return <figure key={p.id} className={p.h >= p.w ? undefined : 'wide'}><figcaption>{label}</figcaption>
+        <a href={'/api/photos/' + p.id} target="_blank" rel="noreferrer"><img src={'/api/photos/' + p.id} width={p.w || 4} height={p.h || 3} loading="lazy" alt={`${label}照片，點開看原圖`} /></a></figure>
     }))}</div>
 }
 

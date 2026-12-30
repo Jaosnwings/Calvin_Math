@@ -38,14 +38,16 @@ const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matche
 
 // show／setShow：收取過程中大數字要顯示的值（null 表示直接顯示最新的存款）
 export default function Coins({ s, call, busy, running, active, setShow, big }) {
-  const [win, setWin] = useState(null)     // 收完的結果：{ got, bal, note }
+  const [win, setWin] = useState(null)     // 收完的結果：{ got, note }
   const [rain, setRain] = useState(0)      // 天上掉金幣：這次收到幾分鐘
   const [fly, setFly] = useState(null)     // 飛向大數字的金幣：{ style, n }
   const timer = useRef(0)
   const pending = useRef(null)             // 跳到一半的收取結果
+  const sending = useRef(null)             // 按下後、開跳前：大數字停在這個舊值
+  const turn = useRef(0)                   // 第幾次按收取
   const here = useRef(false)
   here.current = active && !running
-  const settle = () => { clearInterval(timer.current); setShow(null); pending.current?.(); pending.current = null }
+  const settle = () => { clearInterval(timer.current); setShow(sending.current); pending.current?.(); pending.current = null }
   const halt = () => { settle(); clearTimeout(timer.current); setFly(null) }
   useEffect(() => () => { clearInterval(timer.current); here.current = false }, [])
   useEffect(() => { if (!active || running) { halt(); setRain(0) } }, [active, running])
@@ -56,16 +58,19 @@ export default function Coins({ s, call, busy, running, active, setShow, big }) 
   const ready = !parent && !running && n > 0
 
   const take = async e => {
+    const mine = ++turn.current
     const sound = unlock()
     const from = s.balance, owed = s.debt
     const button = e.currentTarget.getBoundingClientRect()
-    halt(); setWin(null); setRain(0); setShow(from)     // 要在送出前：回應一到畫面就換新數字
+    halt(); setWin(null); setRain(0); sending.current = from; setShow(from)     // 要在送出前：回應一到畫面就換新數字
     const d = await call('POST', 'coins', {})
-    if (!d) return setShow(null)
+    if (!d) { sending.current = null; return setShow(null) }
     await Promise.race([sound, new Promise(done => setTimeout(done, 300))]).catch(() => {})
+    if (mine !== turn.current) return     // 等聲音解鎖時又按了一次，舊的不演了
+    sending.current = null
     const quiet = still(), rest = owed - d.got
     const done = () => setWin({
-      got: d.got, bal: d.balance,
+      got: d.got,
       note: !d.got || !owed ? '' : rest < 0 ? `先補上之前多用的 ${owed} 分鐘` : `+${d.got} 先補上之前多用的${rest ? `，還差 ${rest} 分鐘` : ''}`,
     })
     if (!here.current) { setShow(null); if (d.got) done(); return }
@@ -94,7 +99,7 @@ export default function Coins({ s, call, busy, running, active, setShow, big }) 
       : n > 0 && running ? <span className="tag">新存進 +{n}，玩完再收</span>
       : ready ? <span className="sr">你有新時間 +{n}</span>
       : win && (!win.got ? <span className="tag">這些金幣已經收過了</span>
-        : <>{win.note && <span className="tag">{win.note}</span>}<span className={win.note || !still() ? 'sr' : 'tag'}>收到 +{win.got}，現在有 {win.bal} 分鐘</span></>)}</div>
+        : <>{win.note && <span className="tag">{win.note}</span>}<span className={win.note || !still() ? 'sr' : 'tag'}>收到 +{win.got}{running ? '' : `，現在有 ${s.balance} 分鐘`}</span></>)}</div>
     {ready && <><button type="button" className="btn take" disabled={busy} onClick={take}>你有新時間 +{n}，按我收取</button>
       <p>{s.debt > 0 ? '收了會先補上之前多用的' : '等待你收取，收了才能玩'}</p></>}
     {rain > 0 && <Rain got={rain} />}
