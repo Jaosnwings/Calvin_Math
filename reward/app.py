@@ -1,11 +1,13 @@
 """電動時間銀行：網站＋給 AI 用的登記指令。只用 Python 標準函式庫。
 
 網站：python app.py serve
-AI 登記考卷（只有主機上的人或 AI 能執行，網站上孩子沒有加分的入口）：
+AI 登記考卷（只有主機上的人或 AI 能執行，網站上沒有新增、修改、刪除考卷的入口）：
   python app.py add --kind school --subject ma --points 82 --title "一上 翰林 第 13 回" --date 2026-12-30
+  python app.py add --kind word --subject ma --points 90 --title "習作 應用問題 第 1 回" --date 2026-12-30 --corrected
   python app.py add --kind school --subject ma --points 55 --title "一上 翰林 第 12 回" --date 2026-12-30 --turnin
-  python app.py corrected --id 3    # 確認訂正完成，時間才入帳
+  python app.py corrected --id 3 --title "一上 翰林 第 13 回"    # 確認訂正完成，時間才入帳
   python app.py list
+另有 photo（補照片）、edit（改）、delete（刪）。照片（--photo 或 photo）一律從標準輸入讀，見 README。
 """
 import argparse, hashlib, hmac, json, os, secrets, sqlite3, sys, threading, time, unicodedata
 from contextlib import contextmanager
@@ -18,6 +20,8 @@ DATA = Path(os.environ.get("DATA_DIR", HERE / "data"))
 WEB = HERE / "web" / "dist"          # React 打包後的檔案
 TW = timezone(timedelta(hours=8))
 LOGIN_DAYS = 90
+PHOTO_MAX = 2 * 1024 * 1024          # 每張照片的上限
+PHOTO_COUNT = 8                      # 每張考卷的批改照、訂正照各幾張
 
 
 class Bad(Exception):
@@ -51,8 +55,38 @@ def init():
     c.close()
 
 
+def agreement(c):
+    """價目表上印得到的約定。"""
+    return [[tuple(r) for r in c.execute(q)] for q in (
+        "SELECT code, name, weight FROM subject ORDER BY code",
+        "SELECT kind, min_points, minutes FROM tier ORDER BY kind, min_points",
+        "SELECT code, name, minutes FROM reward ORDER BY code",
+        "SELECT home_per_day FROM setting ORDER BY id")]
+
+
+def default_agreement():
+    c = sqlite3.connect(":memory:")
+    c.executescript((HERE / "schema.sql").read_text("utf-8"))
+    out = agreement(c)
+    c.close()
+    return out
+
+
+DEFAULTS = default_agreement()
+
+
+def pdf_ok(c):
+    """約定和預設值一樣，事先印好的價目表 PDF 才算數。"""
+    return agreement(c) == DEFAULTS
+
+
 def now():
     return int(time.time())
+
+
+def plain(t):
+    """考卷名稱只拿來比對用的寫法（全形半形、空白不分），存的還是原名。"""
+    return "".join(unicodedata.normalize("NFKC", t).split())
 
 
 def used(p, t=None):
@@ -95,6 +129,67 @@ def frozen(c, r):
                      (r["subject"],)).fetchone()[0]
 
 
+# 每張考卷已入帳幾分鐘（和 balance() 的存入同一個算法）
+EARNED = ("SELECT s.id, CASE WHEN s.corrected_at IS NULL THEN 0 ELSE s.minutes END"
+          " + COALESCE((SELECT SUM(r.minutes) FROM score_reward r WHERE r.score_id=s.id),0) AS m FROM score s")
+
+
+def coins(c):
+    """入帳了但孩子還沒收金幣的分鐘數；只是畫面上的慶祝，不影響存款。"""
+    return c.execute(f"SELECT COALESCE(SUM(MAX(0, e.m - COALESCE(k.minutes,0))),0) FROM ({EARNED}) e "
+                     "LEFT JOIN coin k ON k.score_id=e.id").fetchone()[0]
+
+
+def collect(c):
+    """收金幣：同一個交易算出分鐘數並記下，兩台同時按只有一台拿得到。"""
+    got = coins(c)
+    c.execute(f"INSERT INTO coin(score_id,minutes) SELECT id, m FROM ({EARNED}) WHERE m>0 "
+              "ON CONFLICT(score_id) DO UPDATE SET minutes=max(minutes,excluded.minutes)")
+    return got
+
+
+def image_type(b):
+    """看檔頭和檔尾認格式；不是完整的 JPEG／PNG／WebP 回 None。"""
+    if b.startswith(b"\xff\xd8\xff") and b.endswith(b"\xff\xd9"):
+        return "image/jpeg"
+    if b.startswith(b"\x89PNG\r\n\x1a\n") and b.endswith(b"IEND\xaeB`\x82"):
+        return "image/png"
+    if b[:4] == b"RIFF" and b[8:12] == b"WEBP" and int.from_bytes(b[4:8], "little") == len(b) - 8:
+        return "image/webp"
+    return None
+
+
+def read_photo():
+    """從標準輸入讀一張照片。要在開交易之前讀完，傳得慢才不會鎖住網站。"""
+    b = sys.stdin.buffer.read(PHOTO_MAX + 1)
+    if not b:
+        raise Bad("沒有收到照片。用 docker exec 傳照片要加 -i")
+    if len(b) > PHOTO_MAX:
+        raise Bad("照片超過 2 MB，請先縮圖")
+    if not image_type(b):
+        raise Bad("只收完整的 JPEG、PNG、WebP（HEIC、PDF 等不收；傳到一半被截斷的也不收）")
+    return b
+
+
+def add_photo(c, sid, stage, img):
+    """附一張照片；這張考卷同一階段已經有同一張就回 False。"""
+    r = c.execute("SELECT p.score_id, p.stage, s.title FROM photo p JOIN score s ON s.id=p.score_id "
+                  "WHERE length(p.image)=? AND p.image=?", (len(img), img)).fetchone()
+    if r:
+        if r["score_id"] != sid:
+            raise Bad(f"相同的照片已經附在編號 {r['score_id']}「{r['title']}」", 409)
+        if r["stage"] == stage:
+            return False
+        if r["stage"] == "graded":
+            raise Bad("這張照片已經附成批改照，不能再當訂正照。如果同一張照片上已看得到訂正完成，"
+                      "不帶 --photo 再跑一次 corrected", 409)
+        raise Bad("這張照片已經附成訂正照，不能再當批改照", 409)
+    if c.execute("SELECT COUNT(*) FROM photo WHERE score_id=? AND stage=?", (sid, stage)).fetchone()[0] >= PHOTO_COUNT:
+        raise Bad(f"批改照、訂正照各最多 {PHOTO_COUNT} 張")
+    c.execute("INSERT INTO photo(score_id,stage,added_at,image) VALUES (?,?,?,?)", (sid, stage, now(), img))
+    return True
+
+
 def state(c):
     close_expired(c)
     day = lambda s: datetime.fromtimestamp(s, TW).strftime("%Y-%m-%d %H:%M")
@@ -105,15 +200,18 @@ def state(c):
         "now": now(), "today": datetime.now(TW).strftime("%Y-%m-%d"), "balance": max(0, balance(c)),
         "frozen": sum(frozen(c, r) for r in c.execute("SELECT * FROM score").fetchall()),
         "debt": max(0, -balance(c)),
+        "coins": coins(c),
         "used_total": sum(p["used"] if p["state"] == "wait" else p["approved_minutes"] for p in plays if p["state"] != "run"),
+        "pdf_ok": pdf_ok(c),
         "setting": dict(c.execute("SELECT home_per_day FROM setting").fetchone()),
         "rewards": [dict(r) for r in c.execute("SELECT * FROM reward ORDER BY code DESC")],
         "subjects": [dict(r) for r in c.execute("SELECT * FROM subject ORDER BY rowid")],
         "kinds": [dict(r, pass_score=tiers(c, r["code"])[-1]["min_points"],
                        tiers=[{"min_points": t["min_points"], "minutes": t["minutes"]} for t in tiers(c, r["code"])])
-                  for r in c.execute("SELECT * FROM exam_kind ORDER BY code DESC").fetchall()],
+                  for r in c.execute("SELECT * FROM exam_kind ORDER BY rowid").fetchall()],
         "scores": [dict(r, frozen=frozen(c, r), rewards={x["reward"]: x["minutes"] for x in c.execute(
-            "SELECT * FROM score_reward WHERE score_id=?", (r["id"],))})
+            "SELECT * FROM score_reward WHERE score_id=?", (r["id"],))}, photos=[dict(x) for x in c.execute(
+            "SELECT id, stage FROM photo WHERE score_id=? ORDER BY id", (r["id"],))])
             for r in c.execute("SELECT * FROM score ORDER BY exam_date DESC, id DESC").fetchall()],
         "plays": plays,
     }
@@ -130,6 +228,8 @@ def save_score(c, d, sid=None):
     s = c.execute("SELECT * FROM subject WHERE code=?", (str(d.get("subject")),)).fetchone()
     if not k or not s:
         raise Bad("考卷種類或科目不對")
+    if k["code"] == "word" and s["code"] != "ma":
+        raise Bad("整張應用題的練習卷只能登記數學")
     pts = d.get("points")
     if isinstance(pts, bool) or not isinstance(pts, (int, float)) or not 0 <= pts <= 100:
         raise Bad("分數要在 0 到 100 之間")
@@ -141,10 +241,9 @@ def save_score(c, d, sid=None):
         old = c.execute("SELECT * FROM score WHERE id=?", (sid,)).fetchone()
         if not old:
             raise Bad("找不到這筆考卷", 404)
-    plain = lambda t: "".join(unicodedata.normalize("NFKC", t).split())   # 只拿來比對，存的還是原名
-    for r in c.execute("SELECT title, exam_date FROM score WHERE subject=? AND id IS NOT ?", (s["code"], sid)):
+    for r in c.execute("SELECT id, title, exam_date FROM score WHERE subject=? AND id IS NOT ?", (s["code"], sid)):
         if plain(r["title"]) == plain(title):
-            raise Bad(f"這張考卷已經登記過了（{r['exam_date']} 的「{r['title']}」）。"
+            raise Bad(f"這張考卷已經登記過了（{r['exam_date']} 的「{r['title']}」，編號 {r['id']}）。"
                       "如果是另一張，請把名稱寫清楚，例如加上學期、出處、回次", 409)
     try:
         day = date.fromisoformat(str(d.get("date")))
@@ -158,8 +257,8 @@ def save_score(c, d, sid=None):
     done = bool(d.get("corrected")) or pts == 100
     st = c.execute("SELECT * FROM setting").fetchone()
     mins = next((t["minutes"] for t in tiers(c, k["code"]) if pts >= t["min_points"]), 0) * (s["weight"] if k["weighted"] else 1)
-    if mins and k["code"] == "home" and st["home_per_day"]:
-        n = c.execute("SELECT COUNT(*) FROM score WHERE kind='home' AND exam_date=? AND minutes>0 AND id IS NOT ?",
+    if mins and not school and st["home_per_day"]:
+        n = c.execute("SELECT COUNT(*) FROM score WHERE kind<>'school' AND exam_date=? AND minutes>0 AND id IS NOT ?",
                       (day.isoformat(), sid)).fetchone()[0]
         if n >= st["home_per_day"]:
             mins = 0          # 當天的練習卷已存滿：照樣登記，存 0 分鐘
@@ -189,6 +288,7 @@ def save_score(c, d, sid=None):
         if code not in have:
             c.execute("INSERT INTO score_reward SELECT ?, code, minutes*? FROM reward WHERE code=?",
                       (sid, s["weight"], code))
+    return sid
 
 
 def corrected(c, sid):
@@ -200,6 +300,35 @@ def corrected(c, sid):
         raise Bad("這張考卷已經確認過訂正了", 409)
     turnin = c.execute("SELECT 1 FROM score_reward WHERE score_id=? AND reward='turnin'", (sid,)).fetchone()
     save_score(c, dict(r, date=r["exam_date"], turnin=bool(turnin), corrected=True), sid)
+
+
+def named(c, sid, title):
+    """用編號改資料的指令都要名稱相符：刪掉的編號可能被新考卷沿用。"""
+    r = c.execute("SELECT * FROM score WHERE id=?", (sid,)).fetchone()
+    if not r:
+        raise Bad("找不到這筆考卷", 404)
+    if plain(r["title"]) != plain(title.strip()[:60]):
+        raise Bad(f"編號 {sid} 是「{r['title']}」，和指定的名稱不符")
+    return r
+
+
+def edit(c, sid, title, new):
+    """改一張考卷；new 裡是 None 的欄位沿用舊值。"""
+    r = named(c, sid, title)
+    pick = lambda k, old: old if new[k] is None else new[k]
+    points = pick("points", r["points"])
+    turnin = bool(c.execute("SELECT 1 FROM score_reward WHERE score_id=? AND reward='turnin'", (sid,)).fetchone())
+    if new["turnin"] is not None:
+        turnin = new["turnin"] == "yes"
+    kind = pick("kind", r["kind"])
+    if turnin and kind != "school":
+        raise Bad("主動交考卷的獎勵只給學校考卷；改成練習卷請加 --turnin no")
+    if new["corrected"] is not None:
+        done = new["corrected"] == "yes"
+    else:       # 原本滿分自動入帳的，改成不到 100 分就要重新確認訂正
+        done = bool(r["corrected_at"]) and not (r["points"] == 100 and points != 100)
+    save_score(c, dict(kind=kind, subject=pick("subject", r["subject"]), points=points, turnin=turnin, corrected=done,
+                       title=pick("new_title", r["title"]), date=pick("date", r["exam_date"])), sid)
 
 
 def start(c):
@@ -250,11 +379,11 @@ def rules(c, d):
         for code, v in vals.items():
             c.execute(f"UPDATE {table} SET {col}=? WHERE code=?", (integer(v, lo, hi, what), code))
     rows = d.get("tiers")
-    if not isinstance(rows, list) or not all(isinstance(t, dict) for t in rows) or len(rows) > 12:
+    if not isinstance(rows, list) or not all(isinstance(t, dict) for t in rows) or len(rows) > 18:
         raise Bad("約定的欄位不完整")
     c.execute("DELETE FROM tier")
-    for kind in ("school", "home"):
-        mine = sorted((integer(t.get("min_points"), 1, 100, "分數"), integer(t.get("minutes"), 1, 60, "分鐘數"))
+    for kind, in c.execute("SELECT code FROM exam_kind ORDER BY rowid").fetchall():
+        mine = sorted((integer(t.get("min_points"), 1, 100, "分數"), integer(t.get("minutes"), 1, 120, "分鐘數"))
                       for t in rows if t.get("kind") == kind)
         if not mine or any(a[0] == b[0] or a[1] >= b[1] for a, b in zip(mine, mine[1:])):
             raise Bad("每種考卷至少要有一級，而且分數越高，分鐘數要越多")
@@ -311,7 +440,10 @@ class Web(BaseHTTPRequestHandler):
     def send(self, code, body, ctype="application/json", cookie=None):
         raw = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode()
         self.send_response(code)
-        self.send_header("Content-Type", ctype + "; charset=utf-8")
+        image = ctype.startswith("image/")
+        self.send_header("Content-Type", ctype if image or ctype == "application/pdf" else ctype + "; charset=utf-8")
+        if image:
+            self.send_header("Content-Security-Policy", "default-src 'none'; sandbox")
         self.send_header("Content-Length", str(len(raw)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -367,28 +499,40 @@ class Web(BaseHTTPRequestHandler):
         role = self.auth.role(self.headers.get("Cookie"))
         if not role:
             raise Bad("請先登入", 401)
+        if (m, path) == ("GET", "/price-list.pdf"):
+            with tx() as c:
+                if not pdf_ok(c):
+                    raise Bad("約定改過了，請按列印，另存成 PDF", 409)
+            return self.send(200, (WEB / "price-list.pdf").read_bytes(), "application/pdf")
         seg = path.strip("/").split("/")
         rid = int(seg[2]) if len(seg) == 3 and seg[2].isascii() and seg[2].isdigit() and len(seg[2]) < 12 else None
+        if m == "GET" and seg[:2] == ["api", "photos"] and len(seg) == 3 and rid is not None:
+            with tx() as c:
+                r = c.execute("SELECT image FROM photo WHERE id=?", (rid,)).fetchone()
+            if not r:                       # 離開交易才傳，手機網路慢也不會鎖住資料庫
+                raise Bad("沒有這張照片", 404)
+            return self.send(200, r["image"], image_type(r["image"]))
         what = (m, "/".join(seg[:2]), rid is not None)
         if len(seg) != (3 if rid is not None else 2):
             raise Bad("沒有這個網址", 404)
         anyone = {("GET", "api/state", False): lambda c: None,
                   ("POST", "api/start", False): start, ("POST", "api/stop", False): stop}
-        parent = {("POST", "api/scores", False): lambda c: save_score(c, d),
-                  ("PUT", "api/scores", True): lambda c: save_score(c, d, rid),
-                  ("DELETE", "api/scores", True): lambda c: c.execute("DELETE FROM score WHERE id=?", (rid,)),
-                  ("PUT", "api/corrected", True): lambda c: corrected(c, rid),
-                  ("POST", "api/plays", False): lambda c: add_play(c, d),
+        parent = {("POST", "api/plays", False): lambda c: add_play(c, d),
                   ("PUT", "api/plays", True): lambda c: review(c, rid, d),
                   ("PUT", "api/rules", False): lambda c: rules(c, d)}
+        child = {("POST", "api/coins", False): collect}
         if what in parent and role != "parent":
             raise Bad("這個動作只有家長可以做", 403)
-        f = anyone.get(what) or parent.get(what)
+        if what in child and role != "child":
+            raise Bad("金幣要用孩子的密碼登入才能收", 403)
+        f = anyone.get(what) or parent.get(what) or child.get(what)
         if not f:
             raise Bad("沒有這個網址", 404)
         with tx() as c:
-            f(c)
+            got = f(c)
             out = dict(state(c), role=role)
+            if what in child:
+                out["got"] = got
         self.send(200, out)
 
 
@@ -398,36 +542,78 @@ def main():
     sub.add_parser("serve")
     sub.add_parser("list")
     n = sub.add_parser("add")
-    n.add_argument("--kind", required=True, choices=["school", "home"], help="school 學校考卷／home 家裡練習卷")
+    n.add_argument("--kind", required=True, choices=["school", "home", "word"],
+                   help="school 學校考卷／home 家裡練習卷／word 家裡練習卷（整張應用題，只限數學）")
     n.add_argument("--subject", required=True, choices=["zh", "ma", "en", "sci", "soc", "geo", "civ"])
     n.add_argument("--points", required=True, type=float)
     n.add_argument("--title", required=True)
     n.add_argument("--date", required=True)
     n.add_argument("--turnin", action="store_true", help="孩子主動交出並整理好（限學校考卷）")
     n.add_argument("--corrected", action="store_true", help="已確認訂正完成；滿分不用加")
-    n = sub.add_parser("corrected")
-    n.add_argument("--id", required=True, type=int, help="考卷編號，用 list 查")
+    n.add_argument("--photo", action="store_true", help="從標準輸入讀一張批改照")
+    by_id = {name: sub.add_parser(name) for name in ("corrected", "photo", "edit", "delete")}
+    for n in by_id.values():
+        n.add_argument("--id", required=True, type=int, help="考卷編號，用 list 查")
+        n.add_argument("--title", required=True, help="考卷名稱，要和編號相符")
+    by_id["corrected"].add_argument("--photo", action="store_true", help="從標準輸入讀一張訂正照")
+    by_id["photo"].add_argument("--stage", required=True, choices=["graded", "fixed"], help="graded 批改照／fixed 訂正照")
+    n = by_id["edit"]
+    n.add_argument("--new-title")
+    n.add_argument("--kind", choices=["school", "home", "word"])
+    n.add_argument("--subject", choices=["zh", "ma", "en", "sci", "soc", "geo", "civ"])
+    n.add_argument("--points", type=float)
+    n.add_argument("--date")
+    n.add_argument("--turnin", choices=["yes", "no"])
+    n.add_argument("--corrected", choices=["yes", "no"])
     o = a.parse_args()
     init()
     if o.cmd == "serve":
         Web.auth = Auth()
         ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("PORT", 8000))), Web).serve_forever()
+    out = []          # 交易寫進資料庫後才印，免得印了「編號」卻沒存成
+    say = out.append
     try:
+        img = read_photo() if o.cmd == "photo" or getattr(o, "photo", False) else None
         with tx() as c:
+            sid = getattr(o, "id", None)
             if o.cmd == "add":
                 same = c.execute("SELECT id, title FROM score WHERE subject=? AND exam_date=?",
                                  (o.subject, o.date)).fetchall()
-                save_score(c, vars(o))
+                sid = save_score(c, vars(o))
+                if img:
+                    add_photo(c, sid, "graded", img)
+                say(f"編號 {sid}")
                 for r in same:
-                    print(f"注意：同一天同一科已有「{r['title']}」（編號 {r['id']}），請確認不是同一張")
+                    say(f"注意：同一天同一科已有「{r['title']}」（編號 {r['id']}），請確認不是同一張")
+                if not img:
+                    say("注意：這筆沒有照片")
             if o.cmd == "corrected":
-                corrected(c, o.id)
+                named(c, sid, o.title)
+                if img:
+                    add_photo(c, sid, "fixed", img)
+                corrected(c, sid)
+            if o.cmd == "photo":
+                named(c, sid, o.title)
+                if not add_photo(c, sid, o.stage, img):
+                    say("這張照片已附過，沒有重複存")
+            if o.cmd == "edit":
+                edit(c, sid, o.title, vars(o))
+            if o.cmd == "delete":
+                named(c, sid, o.title)
+                c.execute("DELETE FROM score WHERE id=?", (sid,))
+                say(f"已刪除編號 {sid}，照片一起刪掉了")
+            if img:
+                say(f"收到照片 {len(img)} bytes")
+            asked = o.cmd == "corrected" or o.cmd == "add" and o.corrected or o.cmd == "edit" and o.corrected == "yes"
+            if asked and not img and not c.execute("SELECT 1 FROM photo WHERE score_id=? AND stage='fixed'", (sid,)).fetchone():
+                say("注意：沒有訂正照")
             s = state(c)
-            print(f"目前存款 {s['balance']} 分鐘，另外有 {s['frozen']} 分鐘等訂正")
+            say(f"目前存款 {s['balance']} 分鐘，另外有 {s['frozen']} 分鐘等訂正")
             if o.cmd == "list":
-                print(json.dumps(state(c), ensure_ascii=False, indent=1))
+                say(json.dumps(state(c), ensure_ascii=False, indent=1))
     except Bad as e:
-        sys.exit(f"沒有登記：{e}")
+        sys.exit(f"沒有完成：{e}")
+    print("\n".join(out))
 
 
 if __name__ == "__main__":
