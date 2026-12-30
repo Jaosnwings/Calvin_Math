@@ -177,7 +177,7 @@ function History({ s, parent, call, busy }) {
       return <li key={id}><time>{slash(x.t)}</time>
         {x.k === 's' ? <p>{nm(s.subjects, x.subject)} {x.points} 分<small>{nm(s.kinds, x.kind)}・{x.title}{x.minutes ? '' : x.kind === 'home' && x.points >= pass(x.kind) ? '・當天已存滿' : '・這次沒達標'}{s.rewards.filter(r => r.code in x.rewards).map(r => `・${r.name} +${x.rewards[r.code]}`)}{x.frozen > 0 && <mark>待訂正，訂正完 +{x.frozen}</mark>}</small></p>
           : <p>打電動<small>{x.state === 'run' ? '計時中' : x.state === 'wait' ? '等家長審核' : x.approved_minutes !== x.used ? `計時 ${x.used} 分，家長改為 ${x.approved_minutes} 分` : '家長已核准'}</small></p>}
-        <b className={x.k}>{x.k === 's' ? '+' + total(x) : '−' + (x.approved_minutes ?? x.used)} 分</b>
+        {x.state !== 'run' && <b className={x.k}>{x.k === 's' ? '+' + total(x) : (x.approved_minutes ?? x.used) ? '−' + (x.approved_minutes ?? x.used) : 0} 分</b>}
         {parent && x.state !== 'run' && <div className="acts">{x.k === 's' && !x.corrected_at && <button className="btn go" disabled={busy} onClick={() => call('PUT', 'corrected/' + x.id, {}, x.frozen ? `訂正完成，存入 ${x.frozen} 分鐘。` : '已記為訂正完成。')}>訂正完成</button>}<button className="link" onClick={() => setEdit(id)}>修改</button></div>}</li>
     })}</ul>}</div></section>
 }

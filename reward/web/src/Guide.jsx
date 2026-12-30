@@ -24,6 +24,7 @@ export default function Guide({ s }) {
     { k: 'fix', top: `沒到 ${school.pass_score}`, sub: '訂正完', m: fix.minutes, c: 'fix' },
     { k: 'turnin', top: '主動交', sub: '考卷', m: turnin.minutes, c: 'turnin' }]
   return <section className="guide"><div className="wrap">
+    <h1 className="print-title">電動時間銀行：遊戲規則</h1>
     <h2>時間價目表</h2>
     <div className="board"><p className="roof">學校考卷</p>
       <table><thead><tr><th scope="col"><span className="sr">科目</span></th>{cols.map(c => <th scope="col" key={c.k} className={c.c}>{c.top}<small>{c.sub}</small></th>)}</tr></thead>
@@ -31,7 +32,7 @@ export default function Guide({ s }) {
       <p className="unit">數字是分鐘。「主動交考卷」可以再加上去。</p></div>
     <div className="home">{pics.home(home.pass_score)}<p><b>家裡練習卷</b>主動寫完，{home.pass_score} 分以上，每一科都是</p><strong>+{home.tiers[home.tiers.length - 1].minutes}</strong></div>
     <h2>時間怎麼進來？</h2>
-    <ol className="steps"><Step pic={pics.school(school.pass_score)} title="寫考卷" sub="看第一次的分數" /><Step pic={pics.fix()} title="訂正完" sub="滿分不用訂正" /><Step pic={pics.bank()} title="時間存進來" sub="沒用完會留著" /></ol>
+    <ol className="steps"><Step pic={pics.school(school.pass_score)} title="寫考卷" sub="看第一次分數" /><Step pic={pics.fix()} title="訂正完" sub="滿分不用訂正" /><Step pic={pics.bank()} title="存進來" sub="沒用完會留著" /></ol>
     <h2>時間怎麼用？</h2>
     <ol className="steps"><Step pic={pics.start()} title="按開始" sub="才可以玩" /><Step pic={pics.stop()} title="按結束" sub="玩完馬上按" /><Step pic={pics.check()} title="爸媽確認" sub="看時間對不對" /></ol>
     <h2>記住這幾件事</h2>

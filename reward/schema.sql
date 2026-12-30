@@ -56,6 +56,6 @@ CREATE TABLE IF NOT EXISTS play (
 INSERT OR IGNORE INTO subject VALUES ('zh','國文',5),('ma','數學',5),('en','英文',4),
   ('sci','自然',1),('soc','社會',1),('geo','地理',1),('civ','公民',1);
 INSERT OR IGNORE INTO exam_kind VALUES ('school','學校考卷',1),('home','家裡練習卷',0);
-INSERT OR IGNORE INTO setting VALUES (1,2);
+INSERT OR IGNORE INTO setting VALUES (1,0);
 INSERT INTO tier SELECT * FROM (VALUES ('school',70,5),('school',80,6),('school',90,8),('home',80,10)) WHERE NOT EXISTS (SELECT 1 FROM tier);
 INSERT OR IGNORE INTO reward VALUES ('turnin','主動交考卷',1),('fix','訂正完成',2);

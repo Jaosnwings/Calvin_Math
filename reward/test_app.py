@@ -111,6 +111,7 @@ class Bank(unittest.TestCase):
         self.assertEqual(self.bal(), 25)
 
     def test_move_home_date_recounts(self):
+        self.do(app.rules, RULES)                             # 約定設成一天 2 張
         for t in "abc":
             self.add("home", points=90, title=t)
         sid = [x for x in self.do(app.state)["scores"] if x["title"] == "c"][0]["id"]
@@ -184,7 +185,11 @@ class Bank(unittest.TestCase):
         self.assertEqual(self.add(title="y", points=95), 48)   # 改失敗時原本的分級還在
 
 
+    def test_home_no_cap_by_default(self):
+        self.assertEqual([self.add("home", points=90, title=t) for t in "abc"], [10, 10, 10])
+
     def test_home_daily_cap(self):
+        self.do(app.rules, RULES)                             # 約定設成一天 2 張
         self.assertEqual([self.add("home", points=90, title=t) for t in "abc"], [10, 10, 0])
         self.assertEqual(self.add("home", points=90, title="d", day="2026-12-27"), 10)
 
