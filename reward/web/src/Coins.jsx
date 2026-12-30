@@ -42,12 +42,15 @@ export default function Coins({ s, call, busy, running, active, setShow, big }) 
   const [rain, setRain] = useState(0)      // 天上掉金幣：這次收到幾分鐘
   const [fly, setFly] = useState(null)     // 飛向大數字的金幣：{ style, n }
   const timer = useRef(0)
+  const pending = useRef(null)             // 跳到一半的收取結果
   const here = useRef(false)
   here.current = active && !running
-  const halt = () => { clearInterval(timer.current); timer.current = 0; setShow(null); setFly(null) }
+  const settle = () => { clearInterval(timer.current); setShow(null); pending.current?.(); pending.current = null }
+  const halt = () => { settle(); clearTimeout(timer.current); setFly(null) }
   useEffect(() => () => { clearInterval(timer.current); here.current = false }, [])
-  useEffect(() => { if (!active || running) halt() }, [active, running])
-  useEffect(() => { if (!win) return; const t = setTimeout(() => setWin(null), 6000); return () => clearTimeout(t) }, [win])
+  useEffect(() => { if (!active || running) { halt(); setRain(0) } }, [active, running])
+  // 切到別的分頁時不倒數，回來還看得到
+  useEffect(() => { if (!win || !active) return; const t = setTimeout(() => setWin(null), 6000); return () => clearTimeout(t) }, [win, active])
   useEffect(() => { if (!rain) return; const t = setTimeout(() => setRain(0), 2600); return () => clearTimeout(t) }, [rain])
   const parent = s.role === 'parent', n = s.coins
   const ready = !parent && !running && n > 0
@@ -66,17 +69,18 @@ export default function Coins({ s, call, busy, running, active, setShow, big }) 
       note: !d.got || !owed ? '' : rest < 0 ? `先補上之前多用的 ${owed} 分鐘` : `+${d.got} 先補上之前多用的${rest ? `，還差 ${rest} 分鐘` : ''}`,
     })
     if (!here.current) { setShow(null); if (d.got) done(); return }
-    if (!quiet) setRain(d.got)              // 和跳數字同時開始
-    big.current?.focus({ preventScroll: true })
     const delta = d.balance - from, steps = Math.min(20, Math.max(0, delta))
+    if (!quiet && steps) setRain(d.got)     // 和跳數字同時開始；全拿去補欠款就不下，免得蓋住說明
+    big.current?.focus({ preventScroll: true })
     if (!d.got || !steps) { setShow(null); done(); if (d.got) ding(); return }
     if (quiet) setShow(null)
     const to = big.current.querySelector('b').getBoundingClientRect()
     const x = button.x + button.width / 2, y = button.y + button.height / 2
     const style = { '--x': `${x}px`, '--y': `${y}px`, '--dx': `${to.x + to.width / 2 - x}px`, '--dy': `${to.y + to.height / 2 - y}px` }
     let i = 0
+    pending.current = done
     timer.current = setInterval(() => {
-      if (i === steps) { halt(); done(); ding(); return }
+      if (i === steps) { settle(); ding(); timer.current = setTimeout(() => setFly(null), 400); return }   // 讓最後幾枚飛完
       i++
       pop()
       if (quiet) return

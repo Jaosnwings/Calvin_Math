@@ -66,20 +66,22 @@ function App() {
   }
   const waiting = s.plays.filter(p => p.state === 'wait').length
   const playing = s.plays.some(p => p.state === 'run')
+  // 換身分登入後，原本停的分頁可能不存在（孩子沒有審核、約定）
+  const cur = !parent && (tab === 'review' || tab === 'rules') ? 'bank' : tab
   const tabs = [
-    { key: 'bank', label: '電動銀行', badge: tab !== 'bank' && (playing ? '遊戲中' : s.coins > 0 && `+${s.coins}`) },
+    { key: 'bank', label: '電動銀行', badge: cur !== 'bank' && (playing ? '遊戲中' : s.coins > 0 && `+${s.coins}`) },
     { key: 'guide', label: '價目表' }, { key: 'log', label: '存摺' },
     ...parent ? [{ key: 'review', label: '審核', badge: waiting > 0 && waiting }, { key: 'rules', label: '約定' }] : []]
   const pick = k => { setTab(k); window.scrollTo(0, 0) }
   // 面板一直掛著，切走只是藏起來，填到一半的表單不會不見
-  const panel = (k, children) => <div role="tabpanel" id={'main-panel-' + k} aria-labelledby={'main-tab-' + k} className={'panel-' + k} hidden={tab !== k}>{children}</div>
+  const panel = (k, children) => <div role="tabpanel" id={'main-panel-' + k} aria-labelledby={'main-tab-' + k} className={'panel-' + k} hidden={cur !== k}>{children}</div>
   return <>
     <nav className="bar"><div className="wrap"><h1>電動時間銀行</h1>
-      <Tabs name="main" label="分頁" tabs={tabs} value={tab} onChange={pick} panel={k => 'main-panel-' + k} /></div></nav>
+      <Tabs name="main" label="分頁" tabs={tabs} value={cur} onChange={pick} panel={k => 'main-panel-' + k} /></div></nav>
     <main>
-      {panel('bank', <Hero s={s} call={call} load={load} busy={busy} skew={skew} active={tab === 'bank'} />)}
+      {panel('bank', <Hero s={s} call={call} load={load} busy={busy} skew={skew} active={cur === 'bank'} />)}
       {panel('guide', <Guide s={s} />)}
-      {panel('log', tab === 'log' && <History s={s} parent={parent} call={call} busy={busy} />)}
+      {panel('log', cur === 'log' && <History s={s} parent={parent} call={call} busy={busy} />)}
       {parent && panel('review', <Review s={s} call={call} busy={busy} />)}
       {parent && panel('rules', <Rules s={s} call={call} busy={busy} />)}
     </main>

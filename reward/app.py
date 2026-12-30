@@ -101,7 +101,7 @@ def close_expired(c):
 
 
 def balance(c, skip=None, hold=False):
-    """可用存款＝存入－已核准－待審核（待審核先用計時的分鐘數佔住）。
+    """帳面存款＝存入－已核准－待審核（含孩子還沒收的；待審核先用計時的分鐘數佔住）。
     hold：家長扣款算上限時，計時中那筆要用它最多能玩的分鐘數佔住。"""
     total = c.execute("SELECT COALESCE((SELECT SUM(minutes) FROM score WHERE corrected_at IS NOT NULL),0)"
                       " + COALESCE((SELECT SUM(minutes) FROM score_reward),0)").fetchone()[0]

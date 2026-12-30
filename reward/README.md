@@ -152,7 +152,7 @@ docker exec reward-bank rm /data/backup.db
    ```bash
    ssh <主機> "docker exec -i reward-bank python app.py corrected --id 3 --title '一上 翰林 第 13 回' --photo < <暫存>/訂正.jpg"
    ```
-8. **斷線或不確定**：先 `list` 再決定。同一個指令重跑不會加兩次。`add`、`corrected`、`list` 等指令最後一行印「目前存款（要先補幾分鐘）、孩子還沒收、等訂正」。
+8. **斷線或不確定**：先 `list` 再決定。同一個指令重跑不會加兩次。`add`、`corrected` 等指令最後一行印「目前存款（要先補幾分鐘）、孩子還沒收、等訂正」；`list` 把這一行印在 JSON 前面。
 9. **筆電連不到**：明說「還沒加進網站」，列出待登記的完整資料。照片送不過去但指令能下：先不帶照片登記，之後用 `photo` 補。
 10. 照片與資料庫備份不進 repo。
 
