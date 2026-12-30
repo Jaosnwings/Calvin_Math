@@ -66,13 +66,17 @@ def close_expired(c):
               "WHERE ended_at IS NULL AND started_at + max_minutes*60 <= ?", (now(),))
 
 
-def balance(c, skip=None):
-    """可用存款＝存入－已核准－待審核（待審核先用計時的分鐘數佔住）。"""
+def balance(c, skip=None, hold=False):
+    """可用存款＝存入－已核准－待審核（待審核先用計時的分鐘數佔住）。
+    hold：家長扣款算上限時，計時中那筆要用它最多能玩的分鐘數佔住。"""
     total = c.execute("SELECT COALESCE((SELECT SUM(minutes) FROM score WHERE corrected_at IS NOT NULL),0)"
                       " + COALESCE((SELECT SUM(minutes) FROM score_reward),0)").fetchone()[0]
     for p in c.execute("SELECT * FROM play"):
         if p["id"] != skip:
-            total -= used(p) if p["approved_minutes"] is None else p["approved_minutes"]
+            if p["approved_minutes"] is not None:
+                total -= p["approved_minutes"]
+            else:
+                total -= p["max_minutes"] if hold and p["ended_at"] is None else used(p)
     return total
 
 
@@ -176,6 +180,8 @@ def save_score(c, d, sid=None):
                       (*row, mins, (old["corrected_at"] or now()) if done else None, sid))
     except sqlite3.IntegrityError:
         raise Bad("這張考卷已經登記過了", 409)
+    if old and old["subject"] != s["code"]:      # 換科目：權重不同，小獎勵照新科目重給
+        c.execute("DELETE FROM score_reward WHERE score_id=?", (sid,))
     have = {r["reward"] for r in c.execute("SELECT * FROM score_reward WHERE score_id=?", (sid,))}
     for code in {"turnin", "fix"} - want:
         c.execute("DELETE FROM score_reward WHERE score_id=? AND reward=?", (sid, code))
@@ -217,7 +223,7 @@ def review(c, pid, d):
         raise Bad("找不到這筆紀錄", 404)
     if not p["ended_at"]:
         raise Bad("還在計時，結束後才能審核", 409)
-    top = max(0, balance(c, skip=pid))
+    top = max(0, balance(c, skip=pid, hold=True))
     m = integer(d.get("minutes"), 0, 1440, "分鐘數")
     if m > top:
         raise Bad(f"最多只能扣 {top} 分鐘，存款不會變成負的")
@@ -226,7 +232,7 @@ def review(c, pid, d):
 
 def add_play(c, d):
     """忘了按開始：家長補登一筆，直接扣款。"""
-    top = max(0, balance(c))
+    top = max(0, balance(c, hold=True))
     m = integer(d.get("minutes"), 1, 1440, "分鐘數")
     if m > top:
         raise Bad(f"最多只能扣 {top} 分鐘，存款不會變成負的")
@@ -351,6 +357,7 @@ class Web(BaseHTTPRequestHandler):
                 d = json.loads(self.rfile.read(n) or b"{}")
                 if not isinstance(d, dict):
                     raise ValueError
+                json.dumps(d, ensure_ascii=False).encode()   # 不成對的代理字元存不進資料庫
             except ValueError:
                 raise Bad("格式不對")
         if (m, path) == ("POST", "/api/login"):

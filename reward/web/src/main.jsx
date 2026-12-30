@@ -24,11 +24,13 @@ function App() {
   const [busy, setBusy] = useState(false)
   const skew = useRef(0)
   const seq = useRef(0)
+  const writing = useRef(0)
 
   const call = useCallback(async (method, path, body, ok) => {
-    const n = ++seq.current
     const quiet = method === 'GET'
-    if (!quiet) setBusy(true)
+    if (quiet && writing.current) return null   // 寫入中不輪詢，免得蓋掉按鈕的結果
+    const n = ++seq.current
+    if (!quiet) { writing.current++; setBusy(true) }
     try {
       const d = await api(method, path, body)
       if (d.now) skew.current = d.now * 1000 - Date.now()
@@ -38,7 +40,7 @@ function App() {
     } catch (e) {
       if (e.code === 401) { setS(null); setLogin(true) } else setMsg(e.message)
       return null
-    } finally { if (!quiet) setBusy(false) }
+    } finally { if (!quiet) { writing.current--; setBusy(false) } }
   }, [])
 
   const load = useCallback(() => call('GET', 'state'), [call])
@@ -54,7 +56,11 @@ function App() {
   if (login) return <Login done={load} />
   if (!s) return <main className="login"><p>{msg || '開門中…'}</p>{msg && <button className="btn" onClick={load}>再試一次</button>}</main>
   const parent = s.role === 'parent'
-  const out = async () => { await api('POST', 'logout', {}).catch(() => {}); setS(null); setLogin(true) }
+  const out = async () => {
+    writing.current++; seq.current++   // 已送出的回應一律不再套用
+    await api('POST', 'logout', {}).catch(() => {})
+    writing.current--; seq.current++; setS(null); setLogin(true)
+  }
   return <>
     <Hero s={s} call={call} load={load} busy={busy} skew={skew} />
     {parent && <Review s={s} call={call} busy={busy} />}
@@ -177,7 +183,7 @@ function History({ s, parent, call, busy }) {
 }
 
 function ScoreForm({ s, x, call, busy, close }) {
-  const [f, setF] = useState({ kind: x?.kind || 'school', subject: x?.subject || 'ma', points: x?.points ?? '', title: x?.title || '', date: x?.exam_date || s.today, turnin: !!x && 'turnin' in x.rewards, corrected: !!x?.corrected_at })
+  const [f, setF] = useState({ kind: x?.kind || 'school', subject: x?.subject || 'ma', points: x?.points ?? '', title: x?.title || '', date: x?.exam_date || s.today, turnin: !!x && 'turnin' in x.rewards, corrected: !!x?.corrected_at && x.points !== 100 })
   const [sure, setSure] = useState(false)
   const on = k => e => setF({ ...f, [k]: e.target.value })
   const go = async e => { e.preventDefault(); if (await call(x ? 'PUT' : 'POST', x ? 'scores/' + x.id : 'scores', { ...f, points: Number(f.points), turnin: f.kind === 'school' && f.turnin }, '已登記。')) close() }
@@ -190,9 +196,9 @@ function ScoreForm({ s, x, call, busy, close }) {
     <label>科目<select id={'s-' + id} value={f.subject} onChange={on('subject')}>{s.subjects.map(k => <option key={k.code} value={k.code}>{k.name}</option>)}</select></label>
     <label>分數<input id={'p-' + id} type="number" inputMode="decimal" min="0" max="100" step="0.5" value={f.points} onChange={on('points')} required /></label>
     <label>考試日期<input id={'d-' + id} type="date" max={s.today} value={f.date} onChange={on('date')} required /></label>
-    <label className="wide">考卷名稱<input id={'t-' + id} maxLength="60" placeholder="例如：第 13 回" value={f.title} onChange={on('title')} required /></label>
+    <label className="wide">考卷名稱<input id={'t-' + id} maxLength="60" placeholder="例如：一上 翰林 第 13 回" value={f.title} onChange={on('title')} required /></label>
     {same.length > 0 && <p className="wide tag">同一天同一科已有{same.map(r => `「${r.title}」`).join('')}，請確認不是同一張</p>}
-    <div className="wide acts">{f.kind === 'school' && tick('turnin', `主動交考卷 +${x?.rewards.turnin ?? turnin.minutes * w} 分鐘`)}
+    <div className="wide acts">{f.kind === 'school' && tick('turnin', `主動交考卷 +${(f.subject === x?.subject ? x.rewards.turnin : null) ?? turnin.minutes * w} 分鐘`)}
       {Number(f.points) !== 100 && tick('corrected', '已訂正完成（訂正完，時間才入帳）')}</div>
     <div className="wide acts"><button className="btn go" disabled={busy}>儲存</button><button type="button" className="btn" onClick={close}>取消</button>
       {x && <button type="button" className="btn stop" disabled={busy} onClick={async () => { if (!sure) return setSure(true); if (await call('DELETE', 'scores/' + x.id, null, '已刪除。')) close() }}>{sure ? '確定刪除？' : '刪除'}</button>}</div></form>

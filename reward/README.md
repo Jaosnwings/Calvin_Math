@@ -85,6 +85,8 @@ docker exec reward-bank python app.py list            # 查編號、存款
 docker exec reward-bank python app.py corrected --id 3   # 確認訂正完成，時間入帳
 ```
 
+刪掉的考卷編號之後可能被新考卷沿用，跑 `corrected --id` 之前一定先 `list` 確認編號。
+
 `--kind` school／home；`--subject` zh 國文／ma 數學／en 英文／sci 自然／soc 社會／geo 地理／civ 公民；`--turnin` 主動交卷；`--corrected` 登記時就已訂正完成（滿分不用加）。
 
 ## 開發

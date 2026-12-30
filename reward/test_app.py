@@ -68,6 +68,25 @@ class Bank(unittest.TestCase):
         self.do(app.save_score, dict(kind="school", subject="ma", points=75, title="第 13 回", date="2026-12-28", corrected=True), sid)
         self.assertEqual(self.bal(), 25)      # 改成達標後，訂正獎勵收回，不會疊加
 
+    def edit(self, **k):
+        r = self.do(app.state)["scores"][0]
+        self.do(app.save_score, dict(dict(kind=r["kind"], subject=r["subject"], points=r["points"], title=r["title"],
+                date=r["exam_date"], corrected=True, turnin="turnin" in r["rewards"]), **k), r["id"])
+        return self.bal()
+
+    def test_move_subject_reweights_turnin(self):
+        self.assertEqual(self.add(subject="sci", turnin=True), 6)
+        self.assertEqual(self.edit(subject="ma"), 30)
+
+    def test_move_subject_reweights_fix(self):
+        self.assertEqual(self.add(points=50), 10)
+        self.assertEqual(self.edit(subject="sci"), 2)
+
+    def test_rename_keeps_rewards(self):
+        self.assertEqual(self.add(points=50, turnin=True), 15)
+        self.do(app.rules, {**RULES, "rewards": {"turnin": 3, "fix": 4}})
+        self.assertEqual(self.edit(title="改名"), 15)
+
     def test_same_paper_once(self):
         self.add()
         with self.assertRaises(app.Bad):
@@ -128,6 +147,22 @@ class Bank(unittest.TestCase):
             self.do(app.review, pid, {"minutes": 26})  # 不會扣成負的
         self.do(app.review, pid, {"minutes": 0})
         self.assertEqual(self.bal(), 25)
+
+    def test_raise_other_play_while_running(self):
+        self.add()                                    # 存 25
+        self.do(app.start)
+        self.t += 600
+        self.do(app.stop)                             # 第一筆待審核 10 分
+        first = self.do(app.state)["plays"][0]["id"]
+        self.do(app.start)                            # 第二筆最多 15 分
+        with self.assertRaises(app.Bad):
+            self.do(app.review, first, {"minutes": 11})
+        with self.assertRaises(app.Bad):
+            self.do(app.add_play, {"minutes": 1})
+        self.do(app.review, first, {"minutes": 10})
+        self.t += 9999                                # 第二筆玩到自動結束
+        s = self.do(app.state)
+        self.assertEqual((s["balance"], s["debt"]), (0, 0))
 
     def test_auto_stop(self):
         self.add()
