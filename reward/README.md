@@ -34,6 +34,7 @@
 
 - 一次 1 到 600 分鐘，原因必填、最多 60 字。
 - 台灣時間同一天、原因與分鐘數都相同會拒絕（指令重跑不會加兩次）；真的要再加一次才帶 `--again`。
+- `bonus` 指令斷線、不確定有沒有成功時，先 `list` 看 `bonuses`，不要直接加 `--again` 重跑。
 - 計時中加時**不會延長**正在玩的這次，結束後才能用。
 
 ### 小人的頭像
@@ -173,7 +174,13 @@ docker exec reward-bank rm /data/backup.db
 
 ### 換頭像
 
-照片是孩子的臉：沿用上面第 4 步的路（私人雲端硬碟 → 筆電 → `scp` 到主機暫存資料夾），核對 sha256 相同，再執行下面這行。印出的 bytes 和檔案大小一樣後，雲端硬碟副本、雲端工作區、筆電與主機的暫存檔都刪掉。
+照片是孩子的臉，先在雲端工作區整理好：轉正、裁到只剩頭、去背，長邊約 600 以內，重存成 RGBA PNG（不帶拍攝地點等 EXIF 資訊）。**不要用第 2 步的指令**，JPEG 沒有透明背景。下面這行處理已經去背的圖（需要 Pillow；裁頭和去背要先做好）：
+
+```bash
+python3 -c "import sys; from PIL import Image, ImageOps; a = ImageOps.exif_transpose(Image.open(sys.argv[1])).convert('RGBA'); a.thumbnail((600, 600)); b = Image.new('RGBA', a.size); b.paste(a); b.save(sys.argv[2], 'PNG')" 去背.png face.png
+```
+
+傳送沿用上面第 4 步的路（私人雲端硬碟 → 筆電 → `scp` 到主機暫存資料夾；上傳時 `contentMimeType` 填 `image/png`），核對 sha256 相同，再執行下面這行。印出的 bytes 和檔案大小一樣後，雲端硬碟副本、雲端工作區、筆電與主機的暫存檔都刪掉。`face` 指令寫到一半被強制中斷的話，資料夾裡可能留下 `face.<編號>.tmp`，裡面也是照片，一併刪掉。
 
 ```bash
 ssh <主機> "docker exec -i reward-bank python app.py face < <暫存>/face.png"

@@ -130,7 +130,7 @@ function Hero({ s, call, load, busy, skew }) {
       <div>
         <p className="big" ref={big} tabIndex={-1}><b>{bal}</b> 分鐘可以用</p>
         <p className="used">已經用了 {s.used_total} 分鐘</p>
-        {parent && s.debt > 0 && <p className="tag">多用了 {s.debt} 分鐘，之後收取會先補上</p>}
+        {parent && s.debt > 0 && <p className="tag">多用了 {s.debt} 分鐘，之後加的時間會先補上</p>}
         {s.frozen > 0 && <p className="tag lock">訂正完還有 {s.frozen} 分鐘</p>}
         {wait.length > 0 && <p className="tag">{wait.reduce((t, p) => t + p.used, 0)} 分鐘等家長審核</p>}</div>
       <div>
@@ -203,7 +203,7 @@ function History({ s, parent, call, busy }) {
   const short = d => `${slash(d.slice(0, 4) === s.today.slice(0, 4) ? d.slice(5) : d)} ${weekOf(d)}`
   const change = d => { setSel(d); setEdit(null) }
   return <section><div className="wrap"><h2>存摺</h2>
-    {parent && <p>加時間：把批改照片傳給 Claude</p>}
+    {parent && <p>加時間：傳批改照片，或直接跟 Claude 說</p>}
     {!day ? <p>還沒有紀錄。第一張考卷登記後會出現在這裡。</p> : <>
       <Tabs name="day" label="日期" tabs={days.map(d => ({ key: d, label: short(d) }))} value={day} onChange={change} panel={() => 'day-panel'} />
       <div role="tabpanel" id="day-panel" aria-labelledby={'day-tab-' + day}>
