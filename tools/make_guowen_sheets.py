@@ -3,7 +3,7 @@
 用法：
     python tools/make_guowen_sheets.py 國文/第三次段考/小抄小考/內容.yaml
 
-輸出同資料夾的 <檔名>.html 與 <檔名>.pdf（PDF 由 Chromium 列印，需要 node 的 playwright）。
+輸出同資料夾的 <檔名>.pdf；YAML 寫「解答分開: true」時，解答另存 <檔名>_解答.pdf（PDF 由 Chromium 列印，需要 node 的 playwright）。
 檢查：注音題、國字題的答案一定要出現在當天正面；每一面不能超出一頁。
 """
 from __future__ import annotations
@@ -95,6 +95,10 @@ def check(days: list[dict]) -> None:
         sys.exit("檢查沒過：\n" + "\n".join(bad))
 
 
+def label(i: int, d: dict) -> str:
+    return d.get("label") or f"第 {i} 天"
+
+
 def page_front(subject: str, i: int, d: dict, pno: int) -> str:
     rows = "".join(
         f"<tr><td class=c>{e(w[0])}</td><td class=z>{e(w[1])}</td><td>{e(w[2])}</td></tr>"
@@ -105,7 +109,7 @@ def page_front(subject: str, i: int, d: dict, pno: int) -> str:
     pts = f"<h2>一定要記住</h2><ul class=p>{pts}</ul>" if pts else ""
     return f"""<section class=page>
 <div class=hd><span>{e(subject)}｜{e(d['lesson'])}</span><b>{e(d['src'])}</b></div>
-<div class=ttl><h1>第 {i} 天 小抄：{e(d['topic'])}</h1><span>日期：＿＿＿＿＿</span></div>
+<div class=ttl><h1>{e(label(i, d))} 小抄：{e(d['topic'])}</h1><span>日期：＿＿＿＿＿</span></div>
 <p class=tip>讀 5 分鐘：念出聲音，把意思蓋住自己講一遍。讀完翻到背面小考，考的時候不能翻回來看。</p>
 {read}
 <table class=w><tr><th>詞語</th><th>讀音</th><th>意思</th></tr>{rows}</table>
@@ -116,6 +120,7 @@ def page_front(subject: str, i: int, d: dict, pno: int) -> str:
 
 def page_back(subject: str, i: int, d: dict, pno: int) -> str:
     qs = d["quiz"]
+    full = "100（每題 10 分）" if len(qs) == 10 else len(qs)  # 十題的卷子每題 10 分
     out, n, sec = [], 0, 0
     for t in ORDER:
         grp = [q for q in qs if q["t"] == t]
@@ -143,27 +148,30 @@ def page_back(subject: str, i: int, d: dict, pno: int) -> str:
             out.append(f"<div class=grp>{''.join(items)}</div>")
     return f"""<section class=page>
 <div class=hd><span>{e(subject)}｜{e(d['lesson'])}</span><b>{e(d['src'])}</b></div>
-<div class=ttl><h1>第 {i} 天 小考：{e(d['topic'])}</h1><span>姓名：＿＿＿＿　分數：＿＿ / {len(qs)}</span></div>
+<div class=ttl><h1>{e(label(i, d))} 小考：{e(d['topic'])}</h1><span>姓名：＿＿＿＿　分數：＿＿ / {full}</span></div>
 <p class=tip>不會的寫「？」，不要空著。寫完用紅筆對答案，寫錯的詞在旁邊抄 2 遍。</p>
 <div class=qs>{''.join(out)}</div>
 <div class=ft><span>孩子複習｜國文小考</span><span>{pno}</span></div>
 </section>"""
 
 
-def answers(subject: str, days: list[dict], pno: int) -> str:
+def answers(subject: str, days: list[dict], title: str) -> str:
     blocks = []
     for i, d in enumerate(days, 1):
         n, parts = 0, []
         for t in ORDER:
             for q in [q for q in d["quiz"] if q["t"] == t]:
                 n += 1
-                parts.append(f"<b>({n})</b> {e(q['a'])}")
+                a = q["a"]
+                if t == "選擇":  # 解答印代號加答案文字，方便家長對
+                    a = f"{a} {q['o']['ABCD'.index(a)]}"
+                parts.append(f"<b>({n})</b> {e(a)}")
         blocks.append(
-            f"<h3>第 {i} 天　{e(d['lesson'])} <small>{e(d['topic'])}</small></h3><p>{'　'.join(parts)}</p>"
+            f"<h3>{e(label(i, d))}　{e(d['lesson'])} <small>{e(d['topic'])}</small></h3><p>{'　'.join(parts)}</p>"
         )
     # 解答連續排，一頁放不下由瀏覽器自動分頁
     return f"""<section class='ans' style='padding:11mm 12mm 10mm; width:176mm'>
-<div class=hd><span>{e(subject)}｜解答</span><b>小抄小考 第 1–{len(days)} 天</b></div>
+<div class=hd><span>{e(subject)}｜解答</span><b>{e(title)}</b></div>
 {''.join(blocks)}
 </section>"""
 
@@ -179,14 +187,20 @@ def main() -> None:
         pages.append(page_front(subject, i, d, pno))
         pno += 1
         pages.append(page_back(subject, i, d, pno))
-    pages.append(answers(subject, days, pno + 1))
-    doc = (
-        "<!doctype html><html lang='zh-Hant'><head><meta charset='utf-8'>"
-        f"<title>{e(data['檔名'])}</title><style>{CSS}</style></head><body>{''.join(pages)}</body></html>"
-    )
-    out_html = src.parent / f"{data['檔名']}.html"
-    out_pdf = src.parent / f"{data['檔名']}.pdf"
-    out_html.write_text(doc, encoding="utf-8")
+    ans_title = data.get("解答標題") or f"小抄小考 第 1–{len(days)} 天"
+    split = bool(data.get("解答分開"))  # true：解答另存一個 PDF，題目 PDF 可以整份交給孩子
+    head = "<!doctype html><html lang='zh-Hant'><head><meta charset='utf-8'>"
+    jobs = []
+    if not split:
+        pages.append(answers(subject, days, ans_title))
+    stem = src.parent / data["檔名"]
+    docs = [(stem, "".join(pages))]
+    if split:
+        docs.append((src.parent / (data["檔名"] + "_解答"), answers(subject, days, ans_title)))
+    for st, body in docs:
+        h = st.with_suffix(".html")
+        h.write_text(f"{head}<title>{e(st.name)}</title><style>{CSS}</style></head><body>{body}</body></html>", encoding="utf-8")
+        jobs.append((h, st.with_suffix(".pdf")))
     js = """
 const { chromium } = require('playwright');
 (async () => {
@@ -202,17 +216,18 @@ const { chromium } = require('playwright');
   console.log(JSON.stringify(over));
 })();
 """
-    r = subprocess.run(
-        ["node", "-e", js, str(out_html.resolve()), str(out_pdf.resolve())],
-        capture_output=True, text=True,
-    )
-    if r.returncode:
-        sys.exit(r.stderr)
-    over = json.loads(r.stdout.strip().splitlines()[-1])
-    if over:
-        sys.exit(f"版面超出一頁（頁, 超出 px）：{over}")
-    print(f"✓ {out_pdf}（{len(days)} 天，題目 {len(days) * 2} 頁＋解答）")
-
+    for out_html, out_pdf in jobs:
+        r = subprocess.run(
+            ["node", "-e", js, str(out_html.resolve()), str(out_pdf.resolve())],
+            capture_output=True, text=True,
+        )
+        if r.returncode:
+            sys.exit(r.stderr)
+        over = json.loads(r.stdout.strip().splitlines()[-1])
+        out_html.unlink()
+        if over:
+            sys.exit(f"版面超出一頁（頁, 超出 px）：{over}")
+        print(f"✓ {out_pdf}")
 
 if __name__ == "__main__":
     main()
