@@ -8,6 +8,10 @@ AI 登記考卷（只有主機上的人或 AI 能執行，網站上沒有新增�
   python app.py corrected --id 3 --title "一上 翰林 第 13 回"    # 確認訂正完成，時間才入帳
   python app.py list
 另有 photo（補照片）、edit（改）、delete（刪）。照片（--photo 或 photo）一律從標準輸入讀，見 README。
+家長特別加時（不用收取，直接可以用）與首頁小人的頭像：
+  python app.py bonus --minutes 5 --note "爸爸特別加"
+  python app.py bonus-delete --id 1 --minutes 5 --note "爸爸特別加"
+  python app.py face < 頭像.png        # 拿掉：python app.py face --remove
 """
 import argparse, hashlib, hmac, json, os, secrets, sqlite3, sys, threading, time, unicodedata
 from contextlib import contextmanager
@@ -104,7 +108,8 @@ def balance(c, skip=None, hold=False):
     """帳面存款＝存入－已核准－待審核（含孩子還沒收的；待審核先用計時的分鐘數佔住）。
     hold：家長扣款算上限時，計時中那筆要用它最多能玩的分鐘數佔住。"""
     total = c.execute("SELECT COALESCE((SELECT SUM(minutes) FROM score WHERE corrected_at IS NOT NULL),0)"
-                      " + COALESCE((SELECT SUM(minutes) FROM score_reward),0)").fetchone()[0]
+                      " + COALESCE((SELECT SUM(minutes) FROM score_reward),0)"
+                      " + COALESCE((SELECT SUM(minutes) FROM bonus),0)").fetchone()[0]
     for p in c.execute("SELECT * FROM play"):
         if p["id"] != skip:
             if p["approved_minutes"] is not None:
@@ -238,6 +243,57 @@ def add_photo(c, sid, stage, img):
     return True
 
 
+def day_of(t):
+    """epoch 秒換成台灣時間的日期。"""
+    return datetime.fromtimestamp(t, TW).strftime("%Y-%m-%d")
+
+
+def add_bonus(c, minutes, note, again=False):
+    """家長特別加時：不是考卷獎勵，不用收取。"""
+    minutes = integer(minutes, 1, 600, "分鐘數")
+    note = note.strip()
+    if not note or len(note) > 60:
+        raise Bad("要填原因，最多 60 字")
+    t = now()
+    if not again:       # 指令重跑不會加兩次
+        for r in c.execute("SELECT * FROM bonus WHERE minutes=?", (minutes,)):
+            if day_of(r["created_at"]) == day_of(t) and plain(r["note"]) == plain(note):
+                raise Bad(f"今天已經加過一樣的了（編號 {r['id']}）。真的要再加一次，請加 --again", 409)
+    return c.execute("INSERT INTO bonus(note,minutes,created_at) VALUES (?,?,?)", (note, minutes, t)).lastrowid
+
+
+def delete_bonus(c, bid, minutes, note):
+    r = c.execute("SELECT * FROM bonus WHERE id=?", (bid,)).fetchone()
+    if not r:
+        raise Bad("找不到這筆特別加時", 404)
+    if (r["minutes"], plain(r["note"])) != (minutes, plain(note)):
+        raise Bad(f"編號 {bid} 是「{r['note']}」{r['minutes']} 分鐘，和指定的不符")
+    c.execute("DELETE FROM bonus WHERE id=?", (bid,))
+
+
+def save_face(img):
+    """頭像放資料夾、不進資料庫；先寫暫存檔再換上，網站不會讀到半張。img 是 None 就拿掉。"""
+    face = DATA / "face.png"
+    if img is None:
+        face.unlink(missing_ok=True)
+        return
+    tmp = DATA / f"face.{os.getpid()}.tmp"
+    try:
+        with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
+            f.write(img)
+        os.replace(tmp, face)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def face_version():
+    """頭像換了網頁才重抓；沒有頭像是 None。"""
+    try:
+        return str((DATA / "face.png").stat().st_mtime_ns)
+    except FileNotFoundError:
+        return None
+
+
 def state(c):
     close_expired(c)
     day = lambda s: datetime.fromtimestamp(s, TW).strftime("%Y-%m-%d %H:%M")
@@ -252,6 +308,8 @@ def state(c):
         "coins": sum(mine.values()),
         "used_total": sum(p["used"] if p["state"] == "wait" else p["approved_minutes"] for p in plays if p["state"] != "run"),
         "pdf_ok": pdf_ok(c),
+        "face": face_version(),
+        "bonuses": [dict(r, day=day_of(r["created_at"])) for r in c.execute("SELECT * FROM bonus ORDER BY id DESC")],
         "setting": dict(c.execute("SELECT home_per_day FROM setting").fetchone()),
         "rewards": [dict(r) for r in c.execute("SELECT * FROM reward ORDER BY code DESC")],
         "subjects": [dict(r) for r in c.execute("SELECT * FROM subject ORDER BY rowid")],
@@ -552,6 +610,12 @@ class Web(BaseHTTPRequestHandler):
                 if not pdf_ok(c):
                     raise Bad("約定改過了，請按列印，另存成 PDF", 409)
             return self.send(200, (WEB / "price-list.pdf").read_bytes(), "application/pdf")
+        if (m, path) == ("GET", "/api/face"):
+            try:
+                img = (DATA / "face.png").read_bytes()
+            except FileNotFoundError:
+                raise Bad("還沒有頭像", 404)
+            return self.send(200, img, image_type(img))
         seg = path.strip("/").split("/")
         rid = int(seg[2]) if len(seg) == 3 and seg[2].isascii() and seg[2].isdigit() and len(seg[2]) < 12 else None
         if m == "GET" and seg[:2] == ["api", "photos"] and len(seg) == 3 and rid is not None:
@@ -613,6 +677,15 @@ def main():
     n.add_argument("--date")
     n.add_argument("--turnin", choices=["yes", "no"])
     n.add_argument("--corrected", choices=["yes", "no"])
+    n = sub.add_parser("bonus", help="家長特別加時，不用收取")
+    n.add_argument("--again", action="store_true", help="今天加過一樣的，確定要再加一次")
+    bonus_delete = sub.add_parser("bonus-delete", help="刪掉登記錯的特別加時")
+    bonus_delete.add_argument("--id", required=True, type=int, help="特別加時的編號，用 list 查")
+    for n in (n, bonus_delete):
+        n.add_argument("--minutes", required=True, type=int)
+        n.add_argument("--note", required=True, help="原因，例：爸爸特別加")
+    n = sub.add_parser("face", help="從標準輸入讀一張圖當首頁小人的頭像")
+    n.add_argument("--remove", action="store_true", help="拿掉頭像")
     o = a.parse_args()
     init()
     if o.cmd == "serve":
@@ -621,6 +694,11 @@ def main():
     out = []          # 交易寫進資料庫後才印，免得印了「編號」卻沒存成
     say = out.append
     try:
+        if o.cmd == "face":           # 只動檔案，不開交易
+            img = None if o.remove else read_photo()
+            save_face(img)
+            print("頭像拿掉了" if img is None else f"頭像換好了，收到 {len(img)} bytes")
+            return
         img = read_photo() if o.cmd == "photo" or getattr(o, "photo", False) else None
         with tx() as c:
             sid = getattr(o, "id", None)
@@ -650,6 +728,14 @@ def main():
                 named(c, sid, o.title)
                 c.execute("DELETE FROM score WHERE id=?", (sid,))
                 say(f"已刪除編號 {sid}，照片一起刪掉了")
+            if o.cmd == "bonus":
+                say(f"特別加時編號 {add_bonus(c, o.minutes, o.note, o.again)}")
+                close_expired(c)
+                if c.execute("SELECT 1 FROM play WHERE ended_at IS NULL").fetchone():
+                    say("注意：正在計時，這次不會延長，結束後才能用")
+            if o.cmd == "bonus-delete":
+                delete_bonus(c, o.id, o.minutes, o.note)
+                say(f"已刪除特別加時編號 {o.id}")
             if img:
                 say(f"收到照片 {len(img)} bytes")
             asked = o.cmd == "corrected" or o.cmd == "add" and o.corrected or o.cmd == "edit" and o.corrected == "yes"

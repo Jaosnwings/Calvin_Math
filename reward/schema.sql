@@ -65,6 +65,12 @@ CREATE TABLE IF NOT EXISTS play (
   approved_minutes INTEGER,         -- 家長核准的扣款分鐘數（可和計時不同）；空白表示待審核
   reviewed_at INTEGER               -- 家長審核時間
 );
+CREATE TABLE IF NOT EXISTS bonus (                 -- 家長特別加的時間：不是考卷獎勵，直接可以用，不用收取
+  id INTEGER PRIMARY KEY AUTOINCREMENT,            -- 刪掉的編號不重用
+  note TEXT NOT NULL,               -- 原因，例：爸爸特別加
+  minutes INTEGER NOT NULL CHECK (minutes > 0),
+  created_at INTEGER NOT NULL       -- 登記時間（epoch 秒）
+);
 INSERT OR IGNORE INTO subject VALUES ('zh','國文',5),('ma','數學',5),('en','英文',4),
   ('sci','自然',1),('soc','社會',1),('geo','地理',1),('civ','公民',1);
 INSERT OR IGNORE INTO exam_kind VALUES ('school','學校考卷',1),('home','家裡練習卷',0),

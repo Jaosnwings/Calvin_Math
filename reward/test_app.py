@@ -416,9 +416,44 @@ class Bank(unittest.TestCase):
             self.do(app.add_play, {"minutes": 16})
 
 
+    def test_bonus(self):
+        self.assertEqual(self.do(app.add_bonus, 5, " 爸爸特別加 "), 1)
+        self.assertEqual((self.shown(), self.bal()), ((5, 0, 0), 5))   # 直接可用，不用收取
+        b = self.do(app.state)["bonuses"][0]
+        self.assertEqual((b["note"], b["minutes"], b["day"]), ("爸爸特別加", 5, app.day_of(self.t)))
+        with self.assertRaisesRegex(app.Bad, "編號 1"):
+            self.do(app.add_bonus, 5, "爸爸　特別加")                  # 重跑不會加兩次
+        self.assertEqual(self.do(app.add_bonus, 5, "爸爸特別加", True), 2)
+        for minutes, note in ((0, "x"), (-1, "x"), (601, "x"), (5, "  "), (5, "字" * 61)):
+            with self.assertRaises(app.Bad, msg=(minutes, note)):
+                self.do(app.add_bonus, minutes, note)
+        for bid, minutes, note in ((9, 5, "爸爸特別加"), (2, 6, "爸爸特別加"), (2, 5, "媽媽特別加")):
+            with self.assertRaises(app.Bad):
+                self.do(app.delete_bonus, bid, minutes, note)
+        self.do(app.delete_bonus, 2, 5, "爸爸特別加")
+        self.assertEqual(self.bal(), 5)
+        self.assertEqual(self.do(app.add_bonus, 7, "另一次"), 3)       # 刪掉的編號不重用
+        self.do(app.start)
+        self.assertEqual(self.do(app.state)["plays"][0]["max_minutes"], 12)
+
+    def test_bonus_pays_debt_first(self):
+        self.add()
+        self.do(app.collect)
+        self.do(app.add_play, {"minutes": 25})
+        self.edit(points=0)                                     # 剩 10 分訂正獎勵，多用了 15
+        self.assertEqual(self.shown(), (0, 15, 0))
+        self.do(app.add_bonus, 30, "爸爸特別加")
+        self.assertEqual(self.shown(), (15, 0, 0))
+
+
 def jpg(n=0, size=100):
     """假照片：只有檔頭、檔尾是真的。"""
     return b"\xff\xd8\xff" + bytes([n]) * size + b"\xff\xd9"
+
+
+def png():
+    """假頭像：只有檔頭、檔尾是真的。"""
+    return b"\x89PNG\r\n\x1a\n....IEND\xaeB`\x82"
 
 
 class Cli(unittest.TestCase):
@@ -556,6 +591,44 @@ class Cli(unittest.TestCase):
         self.assertEqual(self.snapshot(), [[], [], []])
         self.assertEqual(self.state()["balance"], 0)
 
+    def test_bonus_cli(self):
+        args = ("--minutes", "5", "--note", "爸爸特別加")
+        out = self.run_cli("bonus", *args)
+        self.assertIn("特別加時編號 1", out)
+        self.assertIn("目前存款 5 分鐘", out)
+        self.assertNotIn("正在計時", out)
+        self.refuse("--again", "bonus", *args)
+        with app.tx() as c:
+            app.start(c)
+        self.assertIn("正在計時", self.run_cli("bonus", *args, "--again"))
+        self.refuse("不符", "bonus-delete", "--id", "1", "--minutes", "6", "--note", "爸爸特別加")
+        self.assertIn("已刪除特別加時編號 2", self.run_cli("bonus-delete", "--id", "2", *args))
+        self.assertEqual([b["id"] for b in self.state()["bonuses"]], [1])
+
+    def test_face(self):
+        face = app.DATA / "face.png"
+        self.assertIsNone(self.state()["face"])
+        self.run_cli("face", "--remove")                        # 沒有檔案也不出錯
+        self.assertIn(f"{len(png())} bytes", self.run_cli("face", stdin=png()))
+        self.assertEqual((face.read_bytes(), face.stat().st_mode & 0o777), (png(), 0o600))
+        self.assertEqual(self.state()["face"], str(face.stat().st_mtime_ns))
+        for bad in (b"", b"GIF89a", png()[:-4]):
+            with self.assertRaises(SystemExit):
+                self.run_cli("face", stdin=bad)
+        self.assertEqual(face.read_bytes(), png())              # 壞檔拒絕，舊檔還在
+        self.assertEqual(list(app.DATA.glob("*.tmp")), [])
+        self.run_cli("face", "--remove")
+        self.assertIsNone(self.state()["face"])
+
+    def test_old_db_gets_bonus_table(self):
+        self.add(points="100")
+        with app.tx() as c:
+            c.execute("DROP TABLE bonus")
+        app.init()
+        app.init()
+        s = self.state()
+        self.assertEqual((s["coins"], s["bonuses"]), (60, []))
+
     def test_old_db_gets_photo_table(self):
         self.add(points="100")
         with app.tx() as c:
@@ -602,6 +675,16 @@ class Http(unittest.TestCase):
                              ("default-src 'none'; sandbox", "nosniff", "no-store"))
             self.assertEqual(self.req("GET", "/api/photos/2", role)[0], 404)
         self.assertEqual(json.loads(self.req("GET", "/api/state", "child")[2])["scores"][0]["photos"], [{"id": 1, "stage": "graded"}])
+
+    def test_face(self):
+        self.assertEqual(self.req("GET", "/api/face")[0], 401)
+        self.assertEqual(self.req("GET", "/api/face", "child")[0], 404)
+        app.save_face(png())
+        self.assertEqual(self.req("GET", "/api/face")[0], 401)
+        for role in ("parent", "child"):
+            code, h, body = self.req("GET", "/api/face?v=1", role)
+            self.assertEqual((code, h["Content-Type"], body), (200, "image/png", png()))
+        self.assertEqual(self.req("POST", "/api/bonus", "parent")[0], 404)      # 網站沒有加時間的入口
 
     def test_coins(self):
         with app.tx() as c:

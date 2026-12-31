@@ -130,7 +130,7 @@ function Hero({ s, call, load, busy, skew }) {
       <div>
         <p className="big" ref={big} tabIndex={-1}><b>{bal}</b> 分鐘可以用</p>
         <p className="used">已經用了 {s.used_total} 分鐘</p>
-        {parent && s.debt > 0 && <p className="tag">多用了 {s.debt} 分鐘，之後收取會先補上</p>}
+        {parent && s.debt > 0 && <p className="tag">多用了 {s.debt} 分鐘，之後加的時間會先補上</p>}
         {s.frozen > 0 && <p className="tag lock">訂正完還有 {s.frozen} 分鐘</p>}
         {wait.length > 0 && <p className="tag">{wait.reduce((t, p) => t + p.used, 0)} 分鐘等家長審核</p>}</div>
       <div>
@@ -147,16 +147,16 @@ function Hero({ s, call, load, busy, skew }) {
         </>}
       </div></div>
     </div>
-    <Scene bal={bal} unit={5} mood={run ? 'play' : bal ? 'hi' : 'zero'} />
+    <Scene face={s.face} bal={bal} unit={5} mood={run ? 'play' : bal ? 'hi' : 'zero'} />
   </header>
 }
 
 const COLORS = ['#ff7a2f', '#ffcf33', '#22b8a6', '#ff5f8f', '#7a5cff']
-function Scene({ bal, unit, mood }) {
+function Scene({ bal, unit, mood, face }) {
   const n = Math.ceil(bal / unit), show = Math.min(n, 50)
   const cols = Array.from({ length: Math.ceil(show / 5) }, (_, c) => Array.from({ length: Math.min(5, show - c * 5) }, (_, i) => c * 5 + i))
   return <div className="scene"><div className="wrap">
-    <Buddy mood={mood} />
+    <Buddy mood={mood} face={face} />
     <div className="tower" aria-hidden="true">{cols.map((c, k) => <div key={k}>{c.map(i => <i key={i} style={{ '--c': COLORS[k % 5] }} />)}</div>)}</div>
   </div><div className="ground"><p className="wrap">{n ? `一塊積木是 ${unit} 分鐘${n > 50 ? `，後面還有 ${n - 50} 塊` : ''}` : '還沒有積木，考卷達標就會蓋起來'}</p></div></div>
 }
@@ -195,14 +195,15 @@ function History({ s, parent, call, busy }) {
   const nm = (l, c) => l.find(x => x.code === c)?.name
   const pass = k => s.kinds.find(x => x.code === k).pass_score
   const total = x => (x.corrected_at ? x.minutes : 0) + Object.values(x.rewards).reduce((t, n) => t + n, 0)
-  const rows = [...s.scores.map(x => ({ ...x, t: x.exam_date, at: x.created_at, k: 's' })), ...s.plays.map(x => ({ ...x, t: x.day.slice(0, 10), at: x.started_at, k: 'p' }))]
+  const rows = [...s.scores.map(x => ({ ...x, t: x.exam_date, at: x.created_at, k: 's' })), ...s.plays.map(x => ({ ...x, t: x.day.slice(0, 10), at: x.started_at, k: 'p' })),
+    ...s.bonuses.map(x => ({ ...x, t: x.day, at: x.created_at, k: 'b' }))]
     .sort((a, b) => b.t.localeCompare(a.t) || b.at - a.at)
   const days = [...new Set(rows.map(x => x.t))]
   const day = days.includes(sel) ? sel : days[0]
   const short = d => `${slash(d.slice(0, 4) === s.today.slice(0, 4) ? d.slice(5) : d)} ${weekOf(d)}`
   const change = d => { setSel(d); setEdit(null) }
   return <section><div className="wrap"><h2>存摺</h2>
-    {parent && <p>加時間：把批改照片傳給 Claude</p>}
+    {parent && <p>加時間：傳批改照片，或直接跟 Claude 說</p>}
     {!day ? <p>還沒有紀錄。第一張考卷登記後會出現在這裡。</p> : <>
       <Tabs name="day" label="日期" tabs={days.map(d => ({ key: d, label: short(d) }))} value={day} onChange={change} panel={() => 'day-panel'} />
       <div role="tabpanel" id="day-panel" aria-labelledby={'day-tab-' + day}>
@@ -212,8 +213,9 @@ function History({ s, parent, call, busy }) {
           if (edit === id) return <li key={id} className="open"><ReviewRow p={x} call={call} busy={busy} done={() => setEdit(null)} /></li>
           return <li key={id}>
             {x.k === 's' ? <p>{nm(s.subjects, x.subject)} {x.points} 分<small>{nm(s.kinds, x.kind)}・{x.title}{x.minutes ? '' : x.kind !== 'school' && x.points >= pass(x.kind) ? '・當天已存滿' : '・這次沒達標'}{s.rewards.filter(r => r.code in x.rewards).map(r => `・${r.name} +${x.rewards[r.code]}`)}{x.frozen > 0 && <mark>待訂正，訂正完 +{x.frozen}</mark>}{x.uncollected > 0 && <mark className="new">等待收取 +{x.uncollected}</mark>}</small></p>
+              : x.k === 'b' ? <p>{x.note}<small>特別加的時間</small></p>
               : <p>打電動<small>{x.state === 'run' ? '計時中' : x.state === 'wait' ? '等家長審核' : x.approved_minutes !== x.used ? `計時 ${x.used} 分，家長改為 ${x.approved_minutes} 分` : '家長已核准'}</small></p>}
-            {x.state !== 'run' && <b className={x.k}>{x.k === 's' ? '+' + total(x) : (x.approved_minutes ?? x.used) ? '−' + (x.approved_minutes ?? x.used) : 0} 分</b>}
+            {x.state !== 'run' && <b className={x.k === 'b' ? 's' : x.k}>{x.k === 's' ? '+' + total(x) : x.k === 'b' ? '+' + x.minutes : (x.approved_minutes ?? x.used) ? '−' + (x.approved_minutes ?? x.used) : 0} 分</b>}
             {parent && x.k === 'p' && x.state !== 'run' && <div className="acts"><button className="link" onClick={() => { setSel(day); setEdit(id) }}>修改</button></div>}
             {x.photos?.length > 0 && <Photos list={x.photos} />}</li>
         })}</ul></div></>}</div></section>
