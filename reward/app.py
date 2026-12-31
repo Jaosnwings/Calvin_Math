@@ -101,7 +101,7 @@ def close_expired(c):
 
 
 def balance(c, skip=None, hold=False):
-    """可用存款＝存入－已核准－待審核（待審核先用計時的分鐘數佔住）。
+    """帳面存款＝存入－已核准－待審核（含孩子還沒收的；待審核先用計時的分鐘數佔住）。
     hold：家長扣款算上限時，計時中那筆要用它最多能玩的分鐘數佔住。"""
     total = c.execute("SELECT COALESCE((SELECT SUM(minutes) FROM score WHERE corrected_at IS NOT NULL),0)"
                       " + COALESCE((SELECT SUM(minutes) FROM score_reward),0)").fetchone()[0]
@@ -134,14 +134,25 @@ EARNED = ("SELECT s.id, CASE WHEN s.corrected_at IS NULL THEN 0 ELSE s.minutes E
           " + COALESCE((SELECT SUM(r.minutes) FROM score_reward r WHERE r.score_id=s.id),0) AS m FROM score s")
 
 
+def uncollected(c):
+    """每張考卷入帳了、孩子還沒按收取的分鐘數：{考卷編號: 分鐘}。"""
+    return dict(c.execute(f"SELECT e.id, MAX(0, e.m - COALESCE(k.minutes,0)) FROM ({EARNED}) e "
+                          "LEFT JOIN coin k ON k.score_id=e.id"))
+
+
 def coins(c):
-    """入帳了但孩子還沒收金幣的分鐘數；只是畫面上的慶祝，不影響存款。"""
-    return c.execute(f"SELECT COALESCE(SUM(MAX(0, e.m - COALESCE(k.minutes,0))),0) FROM ({EARNED}) e "
-                     "LEFT JOIN coin k ON k.score_id=e.id").fetchone()[0]
+    """等待收取的分鐘數合計。"""
+    return sum(uncollected(c).values())
+
+
+def usable(c):
+    """孩子可以玩的分鐘數＝帳面存款－等待收取；負的是欠款，收取時先補。
+    家長扣款的上限仍用帳面（balance），故意不收也扣得到。"""
+    return balance(c) - coins(c)
 
 
 def collect(c):
-    """收金幣：同一個交易算出分鐘數並記下，兩台同時按只有一台拿得到。"""
+    """收取新時間：同一個交易算出分鐘數並記下，兩台同時按只有一台拿得到。"""
     got = coins(c)
     c.execute(f"INSERT INTO coin(score_id,minutes) SELECT id, m FROM ({EARNED}) WHERE m>0 "
               "ON CONFLICT(score_id) DO UPDATE SET minutes=max(minutes,excluded.minutes)")
@@ -157,6 +168,43 @@ def image_type(b):
     if b[:4] == b"RIFF" and b[8:12] == b"WEBP" and int.from_bytes(b[4:8], "little") == len(b) - 8:
         return "image/webp"
     return None
+
+
+def image_size(b):
+    """照片的寬高（像素），網頁先照比例留位置；讀不出來回 None。"""
+    n = lambda i, j, order="big": int.from_bytes(b[i:j], order)
+    w = h = 0
+    if b[:4] == b"\x89PNG":
+        w, h = n(16, 20), n(20, 24)
+    elif b[:2] == b"\xff\xd8":
+        i = 2
+        while i + 9 <= len(b) and b[i] == 0xff:
+            if 0xc0 <= b[i + 1] <= 0xcf and b[i + 1] not in (0xc4, 0xc8, 0xcc):    # SOF 段記著寬高
+                w, h = n(i + 7, i + 9), n(i + 5, i + 7)
+                break
+            i += 1 if b[i + 1] == 0xff else 2 + n(i + 2, i + 4)
+    elif b[12:16] == b"VP8X":
+        w, h = n(24, 27, "little") + 1, n(27, 30, "little") + 1
+    elif b[12:16] == b"VP8 ":
+        w, h = n(26, 28, "little") & 0x3fff, n(28, 30, "little") & 0x3fff
+    elif b[12:16] == b"VP8L":
+        v = n(21, 25, "little")
+        w, h = (v & 0x3fff) + 1, (v >> 14 & 0x3fff) + 1
+    return (w, h) if w and h else None
+
+
+SIZES = {}      # 寬高只放記憶體：state 每 15 秒讀一次，不要每次都讀整張照片
+
+
+def photos(c, sid):
+    """一張考卷的照片清單；認得出寬高的多帶 w、h。"""
+    out = []
+    for p in c.execute("SELECT id, stage, added_at, length(image) AS n FROM photo WHERE score_id=? ORDER BY id", (sid,)).fetchall():
+        key = (str(DATA), p["id"], p["added_at"], p["n"])
+        if key not in SIZES:
+            SIZES[key] = image_size(c.execute("SELECT image FROM photo WHERE id=?", (p["id"],)).fetchone()[0])
+        out.append(dict(id=p["id"], stage=p["stage"], **dict(zip("wh", SIZES[key] or ()))))
+    return out
 
 
 def read_photo():
@@ -196,11 +244,12 @@ def state(c):
     plays = [dict(p, used=used(p), day=day(p["started_at"]),
                   state="run" if not p["ended_at"] else "wait" if p["approved_minutes"] is None else "done")
              for p in c.execute("SELECT * FROM play ORDER BY id DESC")]
+    mine, left = uncollected(c), usable(c)
     return {
-        "now": now(), "today": datetime.now(TW).strftime("%Y-%m-%d"), "balance": max(0, balance(c)),
+        "now": now(), "today": datetime.now(TW).strftime("%Y-%m-%d"), "balance": max(0, left),
         "frozen": sum(frozen(c, r) for r in c.execute("SELECT * FROM score").fetchall()),
-        "debt": max(0, -balance(c)),
-        "coins": coins(c),
+        "debt": max(0, -left),
+        "coins": sum(mine.values()),
         "used_total": sum(p["used"] if p["state"] == "wait" else p["approved_minutes"] for p in plays if p["state"] != "run"),
         "pdf_ok": pdf_ok(c),
         "setting": dict(c.execute("SELECT home_per_day FROM setting").fetchone()),
@@ -209,9 +258,8 @@ def state(c):
         "kinds": [dict(r, pass_score=tiers(c, r["code"])[-1]["min_points"],
                        tiers=[{"min_points": t["min_points"], "minutes": t["minutes"]} for t in tiers(c, r["code"])])
                   for r in c.execute("SELECT * FROM exam_kind ORDER BY rowid").fetchall()],
-        "scores": [dict(r, frozen=frozen(c, r), rewards={x["reward"]: x["minutes"] for x in c.execute(
-            "SELECT * FROM score_reward WHERE score_id=?", (r["id"],))}, photos=[dict(x) for x in c.execute(
-            "SELECT id, stage FROM photo WHERE score_id=? ORDER BY id", (r["id"],))])
+        "scores": [dict(r, frozen=frozen(c, r), uncollected=mine[r["id"]], rewards={x["reward"]: x["minutes"] for x in c.execute(
+            "SELECT * FROM score_reward WHERE score_id=?", (r["id"],))}, photos=photos(c, r["id"]))
             for r in c.execute("SELECT * FROM score ORDER BY exam_date DESC, id DESC").fetchall()],
         "plays": plays,
     }
@@ -335,9 +383,9 @@ def start(c):
     close_expired(c)
     if c.execute("SELECT 1 FROM play WHERE ended_at IS NULL").fetchone():
         raise Bad("已經在計時了", 409)
-    b = balance(c)
-    if b <= 0:
-        raise Bad("存款是 0，先存時間才能開始", 409)
+    b = usable(c)
+    if b <= 0:      # 帳面還有剩，表示收取之後就能玩
+        raise Bad("先收取新時間，才能開始" if balance(c) > 0 else "存款是 0，先存時間才能開始", 409)
     c.execute("INSERT INTO play(started_at,max_minutes) VALUES (?,?)", (now(), b))
 
 
@@ -524,7 +572,7 @@ class Web(BaseHTTPRequestHandler):
         if what in parent and role != "parent":
             raise Bad("這個動作只有家長可以做", 403)
         if what in child and role != "child":
-            raise Bad("金幣要用孩子的密碼登入才能收", 403)
+            raise Bad("新時間要用孩子的密碼登入才能收取", 403)
         f = anyone.get(what) or parent.get(what) or child.get(what)
         if not f:
             raise Bad("沒有這個網址", 404)
@@ -608,7 +656,8 @@ def main():
             if asked and not img and not c.execute("SELECT 1 FROM photo WHERE score_id=? AND stage='fixed'", (sid,)).fetchone():
                 say("注意：沒有訂正照")
             s = state(c)
-            say(f"目前存款 {s['balance']} 分鐘，另外有 {s['frozen']} 分鐘等訂正")
+            owe = f"（要先補 {s['debt']} 分鐘）" if s["debt"] else ""
+            say(f"目前存款 {s['balance']} 分鐘{owe}，孩子還沒收 {s['coins']} 分鐘，另外有 {s['frozen']} 分鐘等訂正")
             if o.cmd == "list":
                 say(json.dumps(state(c), ensure_ascii=False, indent=1))
     except Bad as e:

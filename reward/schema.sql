@@ -53,9 +53,9 @@ CREATE TABLE IF NOT EXISTS photo (                 -- 考卷照片（證據）�
   image BLOB NOT NULL               -- 照片本體；格式由檔頭判斷，不另存。放最後一欄，查清單時不必讀到
 );
 CREATE INDEX IF NOT EXISTS photo_score ON photo(score_id);
-CREATE TABLE IF NOT EXISTS coin (                  -- 孩子收過的金幣；刪考卷時一起刪
+CREATE TABLE IF NOT EXISTS coin (                  -- 孩子按收取的時間（收了才能玩）；刪考卷時一起刪
   score_id INTEGER PRIMARY KEY REFERENCES score(id) ON DELETE CASCADE,  -- 參照 score.id
-  minutes INTEGER NOT NULL          -- 快照：孩子收金幣當下，這張考卷已入帳的分鐘數，只增不減
+  minutes INTEGER NOT NULL          -- 快照：保留孩子按收取當下，這張考卷已收的分鐘數，只增不減
 );
 CREATE TABLE IF NOT EXISTS play (
   id INTEGER PRIMARY KEY,
