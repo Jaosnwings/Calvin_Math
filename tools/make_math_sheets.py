@@ -33,7 +33,7 @@ def gen_items(unit, code, n, seed):
         if tries > 500:
             raise SystemExit(f"{code} 產生不出 {n} 題不重複的題目")
         it = unit.TYPES[code]["gen"](rng, k)
-        key = it["q"] + repr(it.get("fig"))
+        key = it["q"] + repr(it.get("fig")) + repr(it.get("cells"))
         if key in seen:
             continue
         seen.add(key)
@@ -73,25 +73,45 @@ def sheet_header(fig, unit, t, code, sheet_no, copies, instr):
         T(fig, M, H - 1.22, instr, size=10, color="#333333")
 
 
-def page_list(fig, texts):
+CELL = 0.27                           # 3×3 方格題（cells）每格邊長，英吋
+
+
+def cells_fig(fig, xr, ytop, cells):
+    """題目右邊的 3×3 方格：cells 九格，由左到右、由上到下。"""
+    w = CELL * 1.35
+    for k in range(4):
+        b5.hline(fig, ytop - k * CELL, x0=xr - 3 * w, x1=xr, color="black")
+        x = (xr - k * w) / W
+        fig.add_artist(b5.plt.Line2D([x, x], [ytop / H, (ytop - 3 * CELL) / H], color="black", lw=0.8))
+    for k, s in enumerate(cells):
+        if s:
+            T(fig, xr - (2.5 - k % 3) * w, ytop - (k // 3 + 0.68) * CELL, s, size=8.5, ha="center")
+
+
+def page_list(fig, items, texts):
     """一欄 10 題：長文字題。字級自動縮到放得下，剩下的空間平均分給每題當作答區。"""
     width_in = (W - 2 * M - 0.35) * 0.95
     for size in (10.5, 10, 9.5, 9, 8.5, 8):
         lead = size / 72 * 1.55
-        wrapped = [b5.wrap(t, width_in / (size / 72)) for t in texts]
+        wrapped = [b5.wrap(t, (width_in - (CELL * 4.05 + 0.25 if it.get("cells") else 0)) / (size / 72))
+                   for it, t in zip(items, texts)]
         hs = [sum(lead * (1.45 if b5.has_frac(ln) else 1) for ln in w) for w in wrapped]
+        hs = [max(h, 3 * CELL - 0.15) if it.get("cells") else h for it, h in zip(items, hs)]   # 方格要放得下
         need = sum(hs) + len(texts) * 0.3
         if need <= TOP - BOTTOM:
             break
     extra = max(0.0, (TOP - BOTTOM - need) / len(texts))
     y = TOP
-    for i, w in enumerate(wrapped, 1):
+    for i, (w, h) in enumerate(zip(wrapped, hs), 1):
+        y0 = y
+        if items[i - 1].get("cells"):
+            cells_fig(fig, W - M, y - 0.06, items[i - 1]["cells"])
         T(fig, M, y - lead * (1.2 if b5.has_frac(w[0]) else 0.85), f"({i})", size=size)
         for ln in w:
             step = lead * (1.45 if b5.has_frac(ln) else 1)
             y -= step
             T(fig, M + 0.35, y + step * 0.28, ln, size=size)
-        y -= 0.3 + extra
+        y = y0 - h - 0.3 - extra
 
 
 def page_grid(fig, items, texts):
@@ -127,7 +147,7 @@ def question_page(book, unit, code, items, sheet_no, copies):
     if has_fig or (longest <= 17 and not any(it.get("wide") for it in items)):
         page_grid(fig, items, texts)
     else:
-        page_list(fig, texts)
+        page_list(fig, items, texts)
     b5.footer(fig, "Calvin 複習｜練習卷", book.n + 1)
     book.add(fig)
 
@@ -151,6 +171,18 @@ def answer_pages(book, unit, sheets, title):
     usable = W - 2 * M
     fig, y = None, 0.0
 
+    def layout(items):
+        lw = 0.36
+        maxw = max(_ans_width(it["ans"], size) for it in items) + lw + 0.15
+        cols = next(c for c in (5, 4, 3, 2, 1) if usable / c >= maxw or c == 1)
+        rows = [items[i:i + cols] for i in range(0, len(items), cols)]
+        return lw, usable / cols, rows, [0.4 if any(b5.has_frac(it["ans"]) for it in r) else 0.23 for r in rows]
+
+    # 只超出一頁一點點時，把行高縮到剛好一頁，不要為了幾行多印一張
+    heads, body = len(sheets) * (0.34 + gap), sum(sum(layout(items)[3]) for *_, items in sheets)
+    room = H - 0.65 - 0.5 - heads
+    shrink = room / body if 0.85 <= room / body < 1 else 1
+
     def start():
         nonlocal fig, y
         fig = b5.new_page()
@@ -166,13 +198,8 @@ def answer_pages(book, unit, sheets, title):
     start()
     for code, sheet_no, copies, items in sheets:
         t = unit.TYPES[code]
-        labels = [f"({it['no']})" for it in items]
-        lw = 0.36
-        maxw = max(_ans_width(it["ans"], size) for it in items) + lw + 0.15
-        cols = next(c for c in (5, 4, 3, 2, 1) if usable / c >= maxw or c == 1)
-        colw = usable / cols
-        rows = [items[i:i + cols] for i in range(0, len(items), cols)]
-        rh = [0.4 if any(b5.has_frac(it["ans"]) for it in r) else 0.23 for r in rows]
+        lw, colw, rows, rh = layout(items)
+        rh = [h * shrink for h in rh]
         if y - 0.3 - rh[0] < 0.55:
             flush()
             start()
@@ -186,7 +213,7 @@ def answer_pages(book, unit, sheets, title):
                 flush()
                 start()
             y -= h
-            base = y + (0.1 if h > 0.3 else 0.03)
+            base = y + (0.1 if h > 0.3 * shrink else 0.03)
             for j, it in enumerate(r):
                 x = M + j * colw
                 T(fig, x, base, f"({it['no']})", size=size - 0.5, color="#444444")
